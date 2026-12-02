@@ -1,0 +1,240 @@
+import { createClient } from '../net/transport.js';
+import { SwingDetector, requestMotionPermission } from './swing.js';
+import { unlockAudio, sfx } from '../core/audio.js';
+import { COLORS } from '../games/tennis/constants.js';
+
+const $ = (s) => document.querySelector(s);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('salla.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('salla.' + k, JSON.stringify(v)); } catch (e) { /* yok say */ } },
+};
+
+// Sekmeye özel kimlik: sayfa yenilenince aynı oyuncu olarak geri döner
+const cid = (() => {
+  try {
+    let id = sessionStorage.getItem('salla.cid');
+    if (!id) { id = 'p' + Math.random().toString(36).slice(2, 11); sessionStorage.setItem('salla.cid', id); }
+    return id;
+  } catch (e) { return 'p' + Math.random().toString(36).slice(2, 11); }
+})();
+let color = store.get('color', COLORS[(Math.random() * COLORS.length) | 0].hex);
+let hand = store.get('hand', 'R');
+let client = null;
+let me = { name: '', color };
+let phase = 'connecting';
+let lob = false;
+let cueTimer = null;
+
+const vibrate = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) { /* yok say */ } };
+
+/* ------------------------------------------------------------ katıl formu */
+
+const params = new URLSearchParams(location.search);
+$('#code').value = params.get('room') || store.get('room', '');
+$('#name').value = store.get('name', '');
+
+function renderColors() {
+  $('#colors').innerHTML = COLORS.map((c) => `<button type="button" data-hex="${c.hex}" aria-label="${c.name}" class="${c.hex === color ? 'on' : ''}" style="background:${c.hex}"></button>`).join('');
+}
+renderColors();
+$('#colors').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  color = b.dataset.hex;
+  renderColors();
+});
+const handSeg = $('#handSeg');
+handSeg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === hand));
+handSeg.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  hand = b.dataset.v;
+  handSeg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+});
+
+$('#joinForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const code = $('#code').value.trim();
+  const name = $('#name').value.trim();
+  if (!/^\d{4}$/.test(code) || !name) return;
+  unlockAudio();
+  // iOS: izin isteği doğrudan kullanıcı dokunuşunda yapılmalı
+  const granted = await requestMotionPermission();
+  store.set('room', code); store.set('name', name); store.set('color', color); store.set('hand', hand);
+  me.name = name;
+  start(code, granted);
+});
+
+/* --------------------------------------------------------------- kumanda */
+
+const detector = new SwingDetector({
+  onSwing(s) {
+    if (!client) return;
+    const msg = { t: 'swing', power: +s.power.toFixed(3), spin: s.spin, lob };
+    client.send(msg);
+    const pw = Math.round(s.power * 100);
+    const spinTxt = lob ? 'Lop' : { top: 'Topspin', slice: 'Slice', flat: 'Düz' }[s.spin];
+    $('#lastSwing').textContent = `${spinTxt} · %${pw}`;
+  },
+  onLevel(v) {
+    if (!$('#settings').classList.contains('hidden')) $('#meter').style.width = (v * 100).toFixed(0) + '%';
+  },
+});
+const sens = store.get('sens', 0.5);
+$('#sens').value = sens;
+detector.setSensitivity(sens);
+$('#sens').addEventListener('input', (e) => { detector.setSensitivity(+e.target.value); store.set('sens', +e.target.value); });
+
+function start(code, granted) {
+  $('#joinView').classList.add('hidden');
+  $('#padView').classList.remove('hidden');
+  $('#meName').textContent = me.name;
+  paintMe();
+  setPad('Bağlanıyor…', `Oda ${code}`);
+  if (granted) detector.enable();
+  else setTimeout(() => setPad('Hareket izni yok', 'Ayarlar ⚙️ içindeki test vuruşunu kullanabilir ya da sayfayı yenileyip izin verebilirsin.'), 1500);
+
+  setTimeout(() => {
+    if (detector.samples === 0 && granted) {
+      $('#lastSwing').textContent = 'Sensör verisi yok';
+    }
+  }, 2500);
+
+  keepAwake();
+  client = createClient(code, {
+    onOpen() {
+      $('#meNet').textContent = 'Bağlandı';
+      client.send({ t: 'hello', cid, name: me.name, color, hand });
+    },
+    onMessage: onMsg,
+    onClose() { $('#meNet').textContent = 'Bağlantı koptu — yeniden bağlanıyor…'; },
+    onError(e) {
+      if (e.type === 'no-room') setPad('Oda bulunamadı', 'Kodu kontrol et; iPad ekranı açık olmalı. Tekrar deneniyor…');
+      else if (e.type === 'network') $('#meNet').textContent = 'İnternet bağlantısı sorunu — tekrar deneniyor…';
+    },
+  });
+}
+
+function paintMe() {
+  $('#meAv').style.background = me.color;
+  $('#meAv').textContent = (me.name[0] || '?').toUpperCase();
+}
+
+function setPad(big, sub = '', cls = null) {
+  $('#padBig').textContent = big;
+  $('#padSub').textContent = sub;
+  const pad = $('#pad');
+  pad.classList.toggle('cue', cls === 'cue');
+  pad.classList.toggle('serve', cls === 'serve');
+}
+
+function flash(kind) {
+  const pad = $('#pad');
+  pad.classList.remove('flash-hit', 'flash-miss');
+  void pad.offsetWidth;
+  pad.classList.add(kind === 'hit' ? 'flash-hit' : 'flash-miss');
+}
+
+function showButtons() {
+  $('#startBtn').classList.toggle('hidden', phase !== 'lobby');
+  $('#rematchBtn').classList.toggle('hidden', phase !== 'over');
+}
+
+function onMsg(msg) {
+  switch (msg.t) {
+    case 'ping':
+      client.send({ t: 'pong', t0: msg.t0 });
+      if (msg.rtt) $('#meNet').textContent = `Bağlı · gecikme ~${Math.round(msg.rtt / 2)} ms`;
+      break;
+    case 'welcome':
+      me.name = msg.name; me.color = msg.color; color = msg.color;
+      store.set('color', color);
+      paintMe();
+      break;
+    case 'phase':
+      phase = msg.phase;
+      if (phase === 'lobby') setPad('Lobidesin ✅', 'Herkes katılınca iPad\'den ya da buradan maçı başlat. Telefonu raket sapı gibi tut.');
+      else if (phase === 'game') setPad('Maç başlıyor!', 'Hazır ol…');
+      else if (phase === 'spectate') setPad('İzleyicisin', 'Bu maçta yer yok, sonraki maçı bekle.');
+      showButtons();
+      break;
+    case 'lobby': {
+      const mates = msg.players.filter((p) => p.team === msg.team).map((p) => p.name).join(' & ');
+      $('#padSub').textContent = `${msg.mode === '2v2' ? 'Çiftler' : 'Tekler'} · Takım ${msg.team === 0 ? 'A' : 'B'}: ${mates}. iPad'den ya da buradan maçı başlat.`;
+      break;
+    }
+    case 'serve':
+      clearCue();
+      if (msg.you) {
+        setPad(msg.second ? '2. servis!' : 'Servis sende!', 'Bir kez salla: top havaya atılır. Top tepedeyken tekrar salla!', 'serve');
+        vibrate(40);
+      } else {
+        setPad('Hazır ol', `Servisi ${msg.server} atıyor`);
+      }
+      break;
+    case 'cue':
+      if (msg.on) {
+        setPad('VUR!', msg.side === 'bh' ? 'Top geliyor · backhand' : 'Top geliyor · forehand', 'cue');
+        vibrate(15);
+        clearTimeout(cueTimer);
+        cueTimer = setTimeout(clearCue, Math.max(600, (msg.eta || 1) * 1000 + 400));
+      } else {
+        clearCue();
+      }
+      break;
+    case 'result':
+      if (msg.r === 'hit') {
+        flash('hit');
+        vibrate(msg.kmh > 140 ? 60 : 35);
+        sfx.hit(0.7);
+        clearCue();
+        setPad(msg.q > 0.8 ? 'Mükemmel!' : msg.q > 0.5 ? 'Güzel vuruş' : 'Vurdun', msg.kmh ? `${msg.kmh} km/s` : '');
+      } else {
+        flash('miss');
+        const t = { early: 'Erken!', late: 'Geç!', miss: 'Iska!' }[msg.r] || 'Iska!';
+        $('#lastSwing').textContent = t;
+      }
+      break;
+    case 'point':
+      clearCue();
+      setPad(msg.won ? 'Sayı senin! 🎉' : 'Sayı rakibin', `${msg.text} ${msg.call}`);
+      vibrate(msg.won ? [30, 60, 30] : 120);
+      break;
+    case 'over':
+      phase = 'over';
+      clearCue();
+      setPad(msg.won ? 'KAZANDIN! 🏆' : 'Maç bitti', msg.won ? 'Harika maçtı!' : `${msg.winner} kazandı. Rövanş?`);
+      vibrate(msg.won ? [50, 80, 50, 80, 120] : 200);
+      showButtons();
+      break;
+  }
+}
+
+function clearCue() {
+  clearTimeout(cueTimer);
+  $('#pad').classList.remove('cue');
+}
+
+/* ------------------------------------------------------------- düğmeler */
+
+$('#startBtn').addEventListener('click', () => client && client.send({ t: 'start' }));
+$('#rematchBtn').addEventListener('click', () => { phase = 'game'; showButtons(); client && client.send({ t: 'rematch' }); });
+$('#settingsBtn').addEventListener('click', () => $('#settings').classList.toggle('hidden'));
+$('#testSwing').addEventListener('click', () => detector.fake(0.7, 'top'));
+$('#leaveBtn').addEventListener('click', () => { client && client.close(); location.href = 'play.html'; });
+
+const lobBtn = $('#lobBtn');
+const lobOn = (e) => { e.preventDefault(); lob = true; lobBtn.classList.add('on'); };
+const lobOff = () => { lob = false; lobBtn.classList.remove('on'); };
+lobBtn.addEventListener('pointerdown', lobOn);
+lobBtn.addEventListener('pointerup', lobOff);
+lobBtn.addEventListener('pointercancel', lobOff);
+lobBtn.addEventListener('pointerleave', lobOff);
+
+/* --------------------------------------------------- ekran açık kalsın */
+let wakeLock = null;
+async function keepAwake() {
+  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (e) { /* desteklenmiyor */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && client) keepAwake(); });
+

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0b1220">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <title>Salla Spor — Ekran</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- LOBİ -->
+  <section id="lobby">
+    <aside class="card join-card">
+      <div class="muted" style="font-weight:700">Telefonla katıl</div>
+      <div class="qr" id="qr"></div>
+      <div class="muted">Oda kodu</div>
+      <div class="room-code" id="roomCode">····</div>
+      <div class="join-url" id="joinUrl"></div>
+      <div class="muted" id="netStatus"><span class="status-dot"></span>Bağlanıyor…</div>
+    </aside>
+
+    <div class="lobby-main">
+      <div class="lobby-head">
+        <h1 class="logo">Salla<b>Spor</b></h1>
+        <div class="sports">
+          <span class="chip on">🎾 Tenis</span>
+          <span class="chip soon">🏓 Masa tenisi · yakında</span>
+          <span class="chip soon">🥊 Boks · yakında</span>
+        </div>
+      </div>
+
+      <div class="card opts">
+        <div class="opt-row">
+          <label>Mod</label>
+          <div class="seg" id="modeSeg">
+            <button data-v="1v1" class="on">1 vs 1</button>
+            <button data-v="2v2">2 vs 2 (Çiftler)</button>
+          </div>
+        </div>
+        <div class="opt-row">
+          <label>Maç uzunluğu</label>
+          <div class="seg" id="formatSeg">
+            <button data-v="1game">1 oyun</button>
+            <button data-v="3games" class="on">3 oyun</button>
+            <button data-v="set">1 set</button>
+          </div>
+        </div>
+        <div class="opt-row">
+          <label>CPU seviyesi</label>
+          <div class="seg" id="diffSeg">
+            <button data-v="easy">Kolay</button>
+            <button data-v="normal" class="on">Orta</button>
+            <button data-v="hard">Zor</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="teams">
+        <div class="card team"><h3>Takım A · yakın taraf</h3><div id="team0"></div></div>
+        <div class="card team"><h3>Takım B · uzak taraf</h3><div id="team1"></div></div>
+      </div>
+      <div class="hint" id="benchWrap"></div>
+
+      <div class="card howto">
+        <div><b>📱 Raketi tut</b>Telefonu raket sapı gibi sıkıca kavra. Karakterin topa kendisi koşar.</div>
+        <div><b>⏱️ Zamanlama</b>Top karakterine geldiğinde salla. Erken vurursan top çapraza, geç vurursan diğer tarafa gider.</div>
+        <div><b>💪 Güç ve falso</b>Hızlı sallarsan top hızlı gider. Aşağıdan yukarı sallarsan topspin, yukarıdan aşağı sallarsan slice olur. LOP düğmesine basılı tutarsan top yüksek gider.</div>
+        <div><b>🎾 Servis</b>Bir kez salla, top havaya atılır. Top tepedeyken tekrar salla.</div>
+      </div>
+
+      <div class="start-row">
+        <button class="btn primary big" id="startBtn">▶ Maçı başlat</button>
+        <button class="btn" id="fsBtn">⛶ Tam ekran</button>
+        <span class="hint">Oyuncuya dokunarak takımını değiştirebilirsin. Boş yerleri CPU doldurur.</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- OYUN -->
+  <section id="game" class="hidden">
+    <canvas id="canvas"></canvas>
+    <div class="hud">
+      <div class="scoreboard" id="scoreboard"></div>
+      <div class="call" id="call"></div>
+      <div class="speed" id="speed">Servis hızı: <span>0</span> km/s</div>
+      <div class="prompt hidden" id="prompt"></div>
+      <div class="intro-vs" id="introVs"></div>
+      <div class="top-right">
+        <div class="pchips" id="pchips"></div>
+        <button class="icon-btn" id="pauseBtn" title="Menü">☰</button>
+      </div>
+      <div class="overlay hidden" id="overlay"></div>
+    </div>
+  </section>
+
+  <script src="js/vendor/peerjs.min.js"></script>
+  <script src="js/vendor/qrcode.js"></script>
+  <script type="module" src="js/host/main.js"></script>
+</body>
+</html>

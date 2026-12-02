@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0b1220">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <title>Salla Spor — Kumanda</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- KATIL -->
+  <main class="ctl" id="joinView">
+    <h1 class="logo" style="font-size:38px">Salla<b>Spor</b></h1>
+    <form id="joinForm" class="stack" autocomplete="off">
+      <label class="field"><span>Oda kodu (iPad ekranında)</span>
+        <input class="code" id="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="0000" required>
+      </label>
+      <label class="field"><span>Adın</span>
+        <input id="name" maxlength="14" placeholder="Adını yaz" required>
+      </label>
+      <div class="field"><span>Rengin</span><div class="colors" id="colors"></div></div>
+      <div class="field"><span>Raketi hangi elinle tutuyorsun?</span>
+        <div class="seg hand" id="handSeg"><button type="button" data-v="R" class="on">Sağ el</button><button type="button" data-v="L">Sol el</button></div>
+      </div>
+      <button class="btn primary big" type="submit">Katıl 🎾</button>
+      <div class="warn">⚠️ Telefonu sıkıca tut ve çevrende boşluk olduğundan emin ol. Kılıfın bileklik ipi varsa tak.
+        iPhone'da “Hareket ve yön” izni sorulacak, <b>İzin Ver</b>'e dokun.</div>
+    </form>
+  </main>
+
+  <!-- KUMANDA -->
+  <main class="ctl hidden" id="padView">
+    <div class="ctl-top">
+      <div class="av" id="meAv"></div>
+      <div class="who"><b id="meName"></b><small id="meNet">Bağlanıyor…</small></div>
+      <button class="icon-btn" id="settingsBtn" title="Ayarlar">⚙️</button>
+    </div>
+
+    <div class="card settings hidden" id="settings">
+      <label class="field"><span>Vuruş hassasiyeti</span><input type="range" id="sens" min="0" max="1" step="0.05" value="0.5"></label>
+      <div class="meter"><i id="meter"></i></div>
+      <div class="hint">Telefonu salla: çubuk dolarsa vuruş algılanır. Hiç vurmadan tetikleniyorsa hassasiyeti azalt.</div>
+      <button class="btn" id="testSwing" type="button">Test vuruşu (sensörsüz)</button>
+      <button class="btn" id="leaveBtn" type="button">Odadan çık</button>
+    </div>
+
+    <div class="pad card" id="pad">
+      <div class="big" id="padBig">Bağlanıyor…</div>
+      <div class="sub" id="padSub"></div>
+      <button class="btn primary big hidden" id="startBtn" type="button">▶ Maçı başlat</button>
+      <button class="btn primary big hidden" id="rematchBtn" type="button">↻ Rövanş</button>
+    </div>
+
+    <div class="ctl-bottom">
+      <button class="lob" id="lobBtn" type="button">LOP<br><small style="font-weight:600;font-size:13px">basılı tut + salla</small></button>
+      <div class="card" style="padding:12px;display:flex;flex-direction:column;justify-content:center;gap:6px">
+        <div class="hint" style="font-size:13px">Son vuruş</div>
+        <div style="font-weight:900;font-size:20px" id="lastSwing">—</div>
+      </div>
+    </div>
+  </main>
+
+  <script src="js/vendor/peerjs.min.js"></script>
+  <script type="module" src="js/controller/main.js"></script>
+</body>
+</html>

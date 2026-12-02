@@ -1,0 +1,532 @@
+import { createHost, randomRoomCode, isLocalMode } from '../net/transport.js';
+import { unlockAudio, sfx } from '../core/audio.js';
+import { COLORS } from '../games/tennis/constants.js';
+import { TennisGame } from '../games/tennis/game.js';
+import { TennisRenderer } from '../games/tennis/render.js';
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const CPU_NAMES = ['Robo Ece', 'Robo Can', 'Robo Defne', 'Robo Kaan'];
+
+const state = {
+  code: null,
+  mode: '1v1',
+  format: '3games',
+  difficulty: 'normal',
+  // cid -> {cid, connId, name, color, hand, team, rtt, connected, joinedAt}
+  members: new Map(),
+  connToCid: new Map(),
+  game: null,
+  renderer: null,
+  playing: false,
+};
+
+let net = null;
+
+/* ================================================================ AĞ */
+
+function startNetwork(code) {
+  state.code = code;
+  try { sessionStorage.setItem('salla.hostRoom', code); } catch (e) { /* yok say */ }
+  net = createHost(code, {
+    onOpen() {
+      setNet('ok', isLocalMode() ? 'Yerel test modu' : 'Hazır — telefonlar bağlanabilir');
+      renderJoin();
+    },
+    onJoin() {},
+    onMessage(connId, msg) { handleMsg(connId, msg); },
+    onLeave(connId) {
+      const cid = state.connToCid.get(connId);
+      state.connToCid.delete(connId);
+      const m = cid && state.members.get(cid);
+      if (m && m.connId === connId) {
+        m.connected = false;
+        if (state.playing) {
+          setPlayerHuman(m, false);
+        } else {
+          state.members.delete(cid);
+        }
+        renderLobby();
+        renderChips();
+      }
+    },
+    onError(e) {
+      if (e.type === 'code-taken') {
+        // Sayfa yenilendiyse eski oturum birkaç saniye kodu tutabilir: aynı kodu tekrar dene
+        net.close();
+        state.takenTries = (state.takenTries || 0) + 1;
+        if (state.takenTries <= 3) setTimeout(() => startNetwork(code), 2500);
+        else { state.takenTries = 0; startNetwork(randomRoomCode()); }
+      } else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') {
+        setNet('bad', 'Sinyal sunucusuna ulaşılamıyor — tekrar deneniyor');
+      } else {
+        console.warn('host error', e);
+      }
+    },
+  });
+}
+
+function setNet(kind, text) {
+  $('#netStatus').innerHTML = `<span class="status-dot ${kind}"></span>${esc(text)}`;
+}
+
+function joinUrl() {
+  const u = new URL('play.html', location.href);
+  u.search = '';
+  u.searchParams.set('room', state.code);
+  if (isLocalMode()) u.searchParams.set('local', '1');
+  return u.toString();
+}
+
+function renderJoin() {
+  $('#roomCode').textContent = state.code;
+  const url = joinUrl();
+  $('#joinUrl').textContent = url.replace(/^https?:\/\//, '');
+  try {
+    const qr = window.qrcode(0, 'M');
+    qr.addData(url);
+    qr.make();
+    $('#qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
+  } catch (e) {
+    $('#qr').textContent = url;
+  }
+}
+
+function send(m, msg) { if (m && m.connected) net.send(m.connId, msg); }
+
+function handleMsg(connId, msg) {
+  if (!msg || typeof msg !== 'object') return;
+  const cid = state.connToCid.get(connId);
+  const m = cid ? state.members.get(cid) : null;
+
+  switch (msg.t) {
+    case 'hello': {
+      const id = String(msg.cid || connId).slice(0, 40);
+      const name = String(msg.name || 'Oyuncu').trim().slice(0, 14) || 'Oyuncu';
+      let mem = state.members.get(id);
+      if (!mem) {
+        if (state.playing) {
+          // maç sırasında yeni oyuncu: izleyici olarak bekler
+        }
+        mem = { cid: id, team: autoTeam(), joinedAt: Date.now(), rtt: 0 };
+        state.members.set(id, mem);
+      }
+      if (mem.connId && mem.connId !== connId) state.connToCid.delete(mem.connId);
+      Object.assign(mem, { connId, name, hand: msg.hand === 'L' ? 'L' : 'R', connected: true });
+      mem.color = pickColor(msg.color, id);
+      state.connToCid.set(connId, id);
+      send(mem, { t: 'welcome', name: mem.name, color: mem.color, team: mem.team, code: state.code });
+      if (state.playing) {
+        setPlayerHuman(mem, true);
+        send(mem, { t: 'phase', phase: 'game' });
+        sendGameStateTo(mem);
+      } else {
+        send(mem, { t: 'phase', phase: 'lobby' });
+        sfx.blip(true);
+      }
+      renderLobby();
+      renderChips();
+      break;
+    }
+    case 'pong': {
+      if (!m) return;
+      const rtt = performance.now() - msg.t0;
+      if (rtt >= 0 && rtt < 3000) m.rtt = m.rtt ? m.rtt * 0.7 + rtt * 0.3 : rtt;
+      break;
+    }
+    case 'swing': {
+      if (!m || !state.game) return;
+      const p = state.game.players.find((q) => q.cid === m.cid);
+      if (!p) return;
+      const age = Math.min(0.15, (m.rtt || 30) / 2000);
+      state.game.swing(p.idx, { power: +msg.power || 0.6, spin: msg.spin, lob: !!msg.lob }, age);
+      break;
+    }
+    case 'start': {
+      if (!state.playing) startMatch();
+      break;
+    }
+    case 'rematch': {
+      if (state.game && state.game.phase === 'match_over') startMatch();
+      break;
+    }
+  }
+}
+
+function autoTeam() {
+  const counts = [0, 0];
+  for (const m of state.members.values()) counts[m.team]++;
+  return counts[0] <= counts[1] ? 0 : 1;
+}
+
+function pickColor(wanted, cid) {
+  const used = new Set([...state.members.values()].filter((m) => m.cid !== cid && m.color).map((m) => m.color));
+  const want = COLORS.find((c) => c.hex === wanted || c.id === wanted);
+  if (want && !used.has(want.hex)) return want.hex;
+  const free = COLORS.find((c) => !used.has(c.hex));
+  return free ? free.hex : COLORS[0].hex;
+}
+
+setInterval(() => {
+  const t0 = performance.now();
+  for (const m of state.members.values()) send(m, { t: 'ping', t0, rtt: Math.round(m.rtt || 0) });
+  if (!state.playing) renderLobby(true);
+  else renderChips();
+}, 1000);
+
+/* =============================================================== LOBİ */
+
+function seg(id, key) {
+  const el = $(id);
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    state[key] = b.dataset.v;
+    el.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    renderLobby();
+  });
+}
+seg('#modeSeg', 'mode');
+seg('#formatSeg', 'format');
+seg('#diffSeg', 'difficulty');
+
+function perTeam() { return state.mode === '2v2' ? 2 : 1; }
+
+/** Lobi kadrosunu (takım başına sığan insanlar + yedekler) hesaplar */
+function roster() {
+  const n = perTeam();
+  const ms = [...state.members.values()].filter((m) => m.connected).sort((a, b) => a.joinedAt - b.joinedAt);
+  const teams = [[], []];
+  const bench = [];
+  for (const m of ms) {
+    if (teams[m.team].length < n) teams[m.team].push(m);
+    else if (teams[1 - m.team].length < n) { m.team = 1 - m.team; teams[m.team].push(m); }
+    else bench.push(m);
+  }
+  return { teams, bench };
+}
+
+function slotHtml(m, i, team) {
+  if (!m) {
+    return `<div class="slot cpu"><div class="av" style="background:#334155">🤖</div><div class="nm">${CPU_NAMES[team * 2 + i]}<small>CPU · telefon bekleniyor</small></div></div>`;
+  }
+  const ping = m.rtt ? `${Math.round(m.rtt / 2)} ms` : '…';
+  return `<button class="slot human" data-cid="${esc(m.cid)}"><div class="av" style="background:${m.color}">${esc(m.name[0] || '?').toUpperCase()}</div><div class="nm">${esc(m.name)}<small>${m.hand === 'L' ? 'Solak · ' : ''}📶 ${ping} · takım değiştirmek için dokun</small></div></button>`;
+}
+
+function renderLobby(soft = false) {
+  if (state.playing) return;
+  const { teams, bench } = roster();
+  for (const t of [0, 1]) {
+    const html = [];
+    for (let i = 0; i < perTeam(); i++) html.push(slotHtml(teams[t][i], i, t));
+    $('#team' + t).innerHTML = `<div style="display:flex;flex-direction:column;gap:10px">${html.join('')}</div>`;
+  }
+  $('#benchWrap').innerHTML = bench.length
+    ? `Yedekte bekleyenler: ${bench.map((m) => esc(m.name)).join(', ')} — 2v2 moduna geçerek oyuna alabilirsin.`
+    : '';
+  if (!soft) broadcastLobby();
+}
+
+function broadcastLobby() {
+  const { teams } = roster();
+  for (const m of state.members.values()) {
+    send(m, { t: 'lobby', mode: state.mode, team: m.team, players: teams.flat().map((x) => ({ name: x.name, color: x.color, team: x.team })) });
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const s = e.target.closest('.slot.human');
+  if (!s || state.playing) return;
+  const m = state.members.get(s.dataset.cid);
+  if (!m) return;
+  m.team = 1 - m.team;
+  m.joinedAt = Date.now(); // diğer takıma geçince sıranın sonuna
+  sfx.blip(false);
+  renderLobby();
+});
+
+$('#startBtn').addEventListener('click', () => { unlockAudio(); startMatch(); });
+$('#fsBtn').addEventListener('click', toggleFullscreen);
+
+function toggleFullscreen() {
+  const d = document.documentElement;
+  if (document.fullscreenElement || document.webkitFullscreenElement) {
+    (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  } else {
+    const fn = d.requestFullscreen || d.webkitRequestFullscreen;
+    if (fn) fn.call(d).catch?.(() => {});
+  }
+}
+
+/* =============================================================== MAÇ */
+
+let wakeLock = null;
+async function keepAwake() {
+  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (e) { /* yok say */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.playing) keepAwake(); });
+
+function startMatch() {
+  unlockAudio();
+  const { teams } = roster();
+  const n = perTeam();
+  const used = new Set(teams.flat().map((m) => m.color));
+  const cpuColors = COLORS.filter((c) => !used.has(c.hex));
+  let ci = 0;
+  const players = [];
+  for (const t of [0, 1]) {
+    for (let i = 0; i < n; i++) {
+      const m = teams[t][i];
+      if (m) players.push({ name: m.name, color: m.color, hand: m.hand, human: true, cid: m.cid, team: t, slot: i });
+      else players.push({ name: CPU_NAMES[t * 2 + i], color: (cpuColors[ci++] || COLORS[0]).hex, hand: 'R', human: false, cid: null, team: t, slot: i });
+    }
+  }
+
+  if (state.renderer) { state.renderer.dispose(); }
+  const game = new TennisGame({ mode: state.mode, players, format: state.format, difficulty: state.difficulty });
+  state.game = game;
+  state.playing = true;
+
+  $('#lobby').classList.add('hidden');
+  $('#game').classList.remove('hidden');
+  $('#overlay').classList.add('hidden');
+
+  // canvas'ı yeniden oluştur (yeni WebGL bağlamı)
+  const old = $('#canvas');
+  const cv = document.createElement('canvas');
+  cv.id = 'canvas';
+  old.replaceWith(cv);
+  state.renderer = new TennisRenderer(cv, game);
+
+  wireGame(game);
+  keepAwake();
+
+  for (const m of state.members.values()) {
+    send(m, { t: 'phase', phase: game.players.some((p) => p.cid === m.cid) ? 'game' : 'spectate' });
+  }
+  renderScore();
+  renderChips();
+  showIntro(game);
+}
+
+function setPlayerHuman(m, on) {
+  const g = state.game;
+  if (!g) return;
+  const p = g.players.find((q) => q.cid === m.cid);
+  if (!p) return;
+  p.human = on;
+  p.speed = on ? 7.2 : 5.2 + g.skill * 2.2;
+}
+
+function memberOf(p) { return p.cid ? state.members.get(p.cid) : null; }
+
+function wireGame(g) {
+  g.on('hit', (e) => {
+    sfx.hit(e.power);
+    if (e.serve) {
+      const el = $('#speed');
+      el.querySelector('span').textContent = e.kmh;
+      el.classList.add('show');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove('show'), 2500);
+    }
+    const p = g.players[e.player];
+    send(memberOf(p), { t: 'result', r: 'hit', q: e.quality, kmh: e.kmh });
+  });
+  g.on('bounce', (e) => { if (!e.quiet) sfx.bounce(Math.min(1, e.impact / 8)); });
+  g.on('net', () => sfx.net());
+  g.on('toss', () => { sfx.whoosh(); showPrompt(''); });
+  g.on('swing', (e) => {
+    if (e.result === 'hit') return;
+    const p = g.players[e.player];
+    sfx.whoosh();
+    send(memberOf(p), { t: 'result', r: e.result });
+  });
+  g.on('cue', (e) => {
+    const p = g.players[e.player];
+    send(memberOf(p), { t: 'cue', on: e.on, eta: e.eta, side: e.side });
+  });
+  g.on('serve_ready', (e) => {
+    const s = g.players[e.server];
+    renderScore();
+    showPrompt(s.human ? `${s.name} servis atıyor — telefonu salla!` : '');
+    for (const p of g.players) {
+      send(memberOf(p), { t: 'serve', you: p === s, second: e.second, server: s.name });
+    }
+    if (e.second) showCall('2. servis', '', 900);
+  });
+  g.on('call', (e) => showCall(e.text, '', e.short ? 700 : 1300));
+  g.on('point', (e) => {
+    showPrompt('');
+    const big = e.res.gameWon ? e.res.call : e.reasonText;
+    const small = e.res.gameWon ? '' : e.res.call;
+    showCall(big, small, 2000);
+    if (e.reason === 'ace') sfx.cheer(1.3);
+    else if (e.rally >= 6) sfx.cheer(1.4);
+    else sfx.cheer(0.8);
+    renderScore(e.score);
+    for (const p of g.players) {
+      send(memberOf(p), { t: 'point', won: p.team === e.team, text: e.reasonText, call: e.res.call, score: scoreForTeam(e.score, p.team) });
+    }
+  });
+  g.on('match_over', (e) => {
+    sfx.fanfare();
+    sfx.cheer(2);
+    showPrompt('');
+    renderScore(e.score);
+    showMatchOver(e);
+    for (const p of g.players) send(memberOf(p), { t: 'over', won: p.team === e.team, winner: e.name });
+  });
+}
+
+function scoreForTeam(sc, team) {
+  return { me: sc.points[team], op: sc.points[1 - team], gm: sc.games[team], go: sc.games[1 - team] };
+}
+
+function sendGameStateTo(m) {
+  const g = state.game;
+  if (!g) return;
+  const p = g.players.find((q) => q.cid === m.cid);
+  if (!p) return send(m, { t: 'phase', phase: 'spectate' });
+  if (g.phase === 'serve_ready' || g.phase === 'toss') send(m, { t: 'serve', you: g.server === p, server: g.server.name });
+}
+
+/* ================================================================ HUD */
+
+function renderScore(sc = state.game.snapshot()) {
+  const g = state.game;
+  const rows = [0, 1].map((t) => {
+    const dots = g.teams[t].map((p) => `<i style="background:${p.color}"></i>`).join('');
+    return `<div class="sb-row ${sc.serverTeam === t ? 'serving' : ''}">
+      <span class="srv"></span>
+      <span class="nm">${dots}${esc(sc.names[t])}</span>
+      <span class="g">${sc.games[t]}</span>
+      <span class="p">${sc.points[t]}</span>
+    </div>`;
+  }).join('');
+  const fmt = { '1game': '1 oyunluk maç', '3games': '3 oyunluk maç', set: '1 set' }[state.format];
+  $('#scoreboard').innerHTML = rows + `<div class="sb-foot">${sc.tiebreak ? 'TIE-BREAK · ' : ''}${fmt} · ${state.mode === '2v2' ? 'Çiftler' : 'Tekler'}</div>`;
+}
+
+function renderChips() {
+  const g = state.game;
+  if (!g || !state.playing) return;
+  $('#pchips').innerHTML = g.players.filter((p) => p.cid).map((p) => {
+    const m = memberOf(p);
+    const ok = m && m.connected;
+    const ms = ok && m.rtt ? `${Math.round(m.rtt / 2)} ms` : ok ? '…' : 'bağlantı yok (CPU)';
+    return `<div class="pchip"><i style="background:${p.color}"></i>${esc(p.name)} · ${ms}</div>`;
+  }).join('');
+}
+
+function showCall(big, small = '', ms = 1500) {
+  const el = $('#call');
+  el.innerHTML = `${esc(big)}${small ? `<small>${esc(small)}</small>` : ''}`;
+  el.classList.add('show');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('show'), ms);
+}
+
+function showPrompt(text) {
+  const el = $('#prompt');
+  el.textContent = text;
+  el.classList.toggle('hidden', !text);
+}
+
+function showIntro(g) {
+  const el = $('#introVs');
+  const side = (t) => g.teams[t].map((p) => `<span style="color:${p.color}">${esc(p.name)}</span>`).join('<br>');
+  el.innerHTML = `<div style="text-align:right">${side(0)}</div><div class="vs">VS</div><div>${side(1)}</div>`;
+  el.style.opacity = 1;
+  sfx.whistle();
+  setTimeout(() => { el.style.opacity = 0; }, 2000);
+}
+
+function showMatchOver(e) {
+  const g = state.game;
+  const ov = $('#overlay');
+  ov.innerHTML = `<div class="card panel">
+    <div class="trophy">🏆</div>
+    <h2>${esc(e.name)} kazandı!</h2>
+    <div class="muted">Oyunlar ${e.score.games[0]} – ${e.score.games[1]}</div>
+    <div class="stats">
+      <div class="stat"><b>${e.stats.longestRally}</b>En uzun ralli</div>
+      <div class="stat"><b>${e.stats.aces[0]} – ${e.stats.aces[1]}</b>As sayısı</div>
+    </div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center">
+      <button class="btn primary" id="rematchBtn">↻ Rövanş</button>
+      <button class="btn" id="lobbyBtn">Lobiye dön</button>
+    </div>
+  </div>`;
+  ov.classList.remove('hidden');
+  $('#rematchBtn').onclick = () => startMatch();
+  $('#lobbyBtn').onclick = () => backToLobby();
+  void g;
+}
+
+$('#pauseBtn').addEventListener('click', () => {
+  const ov = $('#overlay');
+  if (!ov.classList.contains('hidden')) { ov.classList.add('hidden'); state.paused = false; return; }
+  state.paused = true;
+  ov.innerHTML = `<div class="card panel">
+    <h2>Duraklatıldı</h2>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center">
+      <button class="btn primary" id="resumeBtn">▶ Devam</button>
+      <button class="btn" id="fs2">⛶ Tam ekran</button>
+      <button class="btn" id="quitBtn">Lobiye dön</button>
+    </div></div>`;
+  ov.classList.remove('hidden');
+  $('#resumeBtn').onclick = () => { ov.classList.add('hidden'); state.paused = false; };
+  $('#fs2').onclick = toggleFullscreen;
+  $('#quitBtn').onclick = () => backToLobby();
+});
+
+function backToLobby() {
+  state.playing = false;
+  state.paused = false;
+  state.game = null;
+  if (state.renderer) { state.renderer.dispose(); state.renderer = null; }
+  $('#game').classList.add('hidden');
+  $('#lobby').classList.remove('hidden');
+  $('#overlay').classList.add('hidden');
+  for (const [cid, m] of state.members) if (!m.connected) state.members.delete(cid);
+  for (const m of state.members.values()) send(m, { t: 'phase', phase: 'lobby' });
+  renderLobby();
+}
+
+/* ============================================================ DÖNGÜ */
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  if (state.playing && state.game && state.renderer) {
+    if (!state.paused) state.game.update(dt);
+    state.renderer.render(state.paused ? 0 : dt);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// Klavye ile test (telefon olmadan): 1-4 ilgili oyuncu, boşluk = 1. oyuncu
+window.addEventListener('keydown', (e) => {
+  const g = state.game;
+  if (!g) return;
+  let idx = -1;
+  if (e.code === 'Space') idx = 0;
+  else if (/^Digit[1-4]$/.test(e.code)) idx = +e.code.slice(5) - 1;
+  if (idx >= 0 && g.players[idx]) {
+    e.preventDefault();
+    g.swing(idx, { power: e.shiftKey ? 0.95 : 0.65, spin: e.altKey ? 'slice' : 'top', lob: e.ctrlKey }, 0);
+  }
+});
+
+// Test/otomasyon için
+window.__salla = state;
+
+let savedRoom = null;
+try { savedRoom = sessionStorage.getItem('salla.hostRoom'); } catch (e) { /* yok say */ }
+startNetwork(new URLSearchParams(location.search).get('room') || savedRoom || randomRoomCode());
+renderLobby();
