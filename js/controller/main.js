@@ -235,6 +235,12 @@ function onMsg(msg) {
         $('#lastSwing').textContent = t;
       }
       break;
+    case 'timing': {
+      const ms = msg.ms;
+      const t = Math.abs(ms) <= 25 ? 'tam zamanında' : `${Math.abs(ms)} ms ${ms < 0 ? 'erken' : 'geç'}`;
+      $('#lastSwing').textContent = `${msg.q > 0.85 ? 'Mükemmel' : msg.q > 0.5 ? 'İyi' : 'Zayıf'} · ${t}`;
+      break;
+    }
     case 'point':
       clearCue();
       setPad(msg.won ? 'Sayı senin! 🎉' : 'Sayı rakibin', `${msg.text} ${msg.call}`);

@@ -47,9 +47,11 @@ export function stepBall(b, dt, events) {
   if (b.y < BALL_R && b.vy < 0) {
     b.y = BALL_R;
     const s = SPIN_BOUNCE[b.spin] || SPIN_BOUNCE.flat;
+    const surf = b.surf || { rest: 1, fric: 1 };
     const impact = -b.vy;
-    b.vy = impact * s.rest;
-    b.vx *= s.fric; b.vz *= s.fric;
+    b.vy = impact * s.rest * surf.rest;
+    const f = Math.min(1, s.fric * surf.fric);
+    b.vx *= f; b.vz *= f;
     if (b.spin === 'top') { b.vx *= 1.06; b.vz *= 1.06; }
     b.spinAcc *= 0.3;
     b.bounces++;

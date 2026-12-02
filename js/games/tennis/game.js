@@ -5,6 +5,13 @@ import {
 import { makeBall, stepBall, predict } from './ball.js';
 import { Scoring } from './scoring.js';
 
+// Zemin: sekme yüksekliği (rest) ve hız kaybı (fric) çarpanları
+export const SURFACES = {
+  hard: { rest: 1, fric: 1 },
+  grass: { rest: 0.86, fric: 1.07 },
+  clay: { rest: 1.1, fric: 0.86 },
+};
+
 const gauss = () => {
   let u = 0, v = 0;
   while (!u) u = Math.random();
@@ -31,7 +38,9 @@ const LATE_REACH = 3.4;
  * players: [{ name, color, hand:'R'|'L', human:boolean, team:0|1, slot:0|1 }]
  */
 export class TennisGame {
-  constructor({ mode = '1v1', players, format = '3games', difficulty = 'normal' }) {
+  constructor({ mode = '1v1', players, format = '3games', difficulty = 'normal', surface = 'hard', training = false }) {
+    this.training = training;
+    this.surface = surface;
     this.mode = mode;
     this.halfW = mode === '2v2' ? DOUBLES_HALF_W : SINGLES_HALF_W;
     this.skill = (DIFFICULTY[difficulty] || DIFFICULTY.normal).skill;
@@ -57,7 +66,7 @@ export class TennisGame {
     const t0 = this.players.filter((p) => p.team === 0).sort((a, b) => a.slot - b.slot);
     const t1 = this.players.filter((p) => p.team === 1).sort((a, b) => a.slot - b.slot);
     this.teams = [t0, t1];
-    const order = mode === '2v2' ? [t0[0], t1[0], t0[1], t1[1]] : [t0[0], t1[0]];
+    const order = training ? [t1[0]] : mode === '2v2' ? [t0[0], t1[0], t0[1], t1[1]] : [t0[0], t1[0]];
     this.teamNames = this.teams.map((t) => t.map((p) => p.name).join(' & '));
     this.score = new Scoring(format, this.teamNames, order.map((p) => p.idx));
 
@@ -67,6 +76,13 @@ export class TennisGame {
     this.fault = false; // ilk servis hatası yapıldı mı
     this.lastServeKmh = 0;
     this.stats = { rallyLen: 0, longestRally: 0, aces: [0, 0] };
+    this.streak = 0;
+    this.bestStreak = 0;
+    this.ball.surf = SURFACES[surface] || SURFACES.hard;
+    if (training) {
+      // Top makinesi hiç kaçırmaz
+      for (const p of this.teams[1]) p.speed = 9;
+    }
   }
 
   on(type, fn) { (this.listeners[type] ||= []).push(fn); }
@@ -175,6 +191,10 @@ export class TennisGame {
 
   contactOffset(p, side) {
     const r = rightSign(p.team);
+    if (side === 'sm') {
+      const hs = p.hand === 'L' ? -1 : 1;
+      return { x: hs * r * 0.3, z: -teamSign(p.team) * 0.35 };
+    }
     const handSign = p.hand === 'L' ? -1 : 1;
     const lat = (side === 'fh' ? 1 : -1) * handSign * r * 0.78;
     return { x: lat, z: -teamSign(p.team) * 0.4 };
@@ -201,6 +221,7 @@ export class TennisGame {
       case 'serve_ready': {
         const s = this.server;
         this.holdBall(s);
+        if (this.training && this.phaseT > 1.1) { this.feed(); break; }
         if (!s.human && this.phaseT > 1.3) this.toss();
         break;
       }
@@ -380,6 +401,26 @@ export class TennisGame {
     this.planReturn();
   }
 
+  /** Antrenman: top makinesi oyuncuya rahat bir top atar */
+  feed() {
+    const m = this.server;
+    const tgt = this.teams[0][(Math.random() * this.teams[0].length) | 0];
+    const b = this.ball;
+    Object.assign(b, { x: m.x, y: 1.0, z: m.z - teamSign(m.team) * 0.5, bounces: 0, rolling: false, netHit: false });
+    const tx = clamp(tgt.homeX + (Math.random() - 0.5) * 3.5, -this.halfW + 0.8, this.halfW - 0.8);
+    const tz = teamSign(0) * (6.5 + Math.random() * 2.5);
+    const v = this.solveShot(b, tx, tz, 13 + Math.random() * 4, G + 3, NET_H + 0.5, false);
+    Object.assign(b, { vx: v.vx, vy: v.vy, vz: v.vz, spin: 'top', spinAcc: 3 });
+    this.startSwingAnim(m, 'fh', this.time - 0.15);
+    this.rally = { lastTeam: m.team, lastPlayer: m.idx, serve: false, hits: 1, touchedByReceiver: false };
+    this.stats.rallyLen = 0;
+    this.hist = [];
+    this.phase = 'rally';
+    this.phaseT = 0;
+    this.emit('hit', { player: m.idx, power: 0.4, quality: 1, kmh: Math.round(Math.hypot(v.vx, v.vy, v.vz) * 3.6) });
+    this.planReturn();
+  }
+
   /* ----------------------------------------------------------- vuruş */
 
   /** Belirli hedefe inecek hız vektörünü bul (gerekirse fileden geçecek şekilde yükselt). */
@@ -431,6 +472,7 @@ export class TennisGame {
 
     // Hata (dışarı / file) sadece kötü zamanlamada ya da aşırı sert+özensiz vuruşta
     let errP = quality < 0.2 ? 0.3 : quality < 0.45 ? 0.1 : 0.02;
+    if (this.training && !p.human) errP = 0;
     if (power > 0.92 && quality < 0.6) errP += 0.07;
     let forceNet = false;
     if (Math.random() < errP) {
@@ -443,12 +485,14 @@ export class TennisGame {
     const tz = -sgn * (forceNet ? 2.5 : depth);
 
     let h, spinAcc;
-    if (lob) { h = 8.5 + power * 3; spinAcc = 1.5; spin = 'top'; }
+    const smash = side === 'sm';
+    if (smash) { h = 25 + power * 13; spinAcc = 1.5; spin = 'flat'; lob = false; }
+    else if (lob) { h = 8.5 + power * 3; spinAcc = 1.5; spin = 'top'; }
     else if (spin === 'top') { h = 15 + power * 15; spinAcc = 3 + power * 6; }
     else if (spin === 'slice') { h = 12 + power * 9; spinAcc = -2.5; }
     else { h = 15 + power * 17; spinAcc = 0; }
 
-    const clearance = lob ? NET_H + 2.5 : NET_H + 0.18 + (1 - power) * 0.3;
+    const clearance = lob ? NET_H + 2.5 : smash ? NET_H + 0.08 : NET_H + 0.18 + (1 - power) * 0.3;
     if (forceNet) { h *= 1.3; }
     const v = this.solveShot(b, tx, tz, h, G + spinAcc, clearance, forceNet);
 
@@ -462,12 +506,13 @@ export class TennisGame {
     this.stats.rallyLen++;
     if (wasServeReturn) this.rally.touchedByReceiver = true;
 
-    if (p.anim.swingStart < this.time - 0.3) this.startSwingAnim(p, side, this.time - 0.14);
+    if (p.anim.swingStart < this.time - 0.3) this.startSwingAnim(p, smash ? 'serve' : side, this.time - 0.14);
     p.pending = null;
     for (const q of this.players) { q.plan = null; q.pending = null; }
     this.hist = [];
-    this.emit('hit', { player: p.idx, power, spin, lob, quality, kmh: Math.round(Math.hypot(v.vx, v.vy, v.vz) * 3.6) });
-    this.emit('swing', { player: p.idx, result: 'hit', quality });
+    this.emit('hit', { player: p.idx, power, spin, lob, quality, smash, kmh: Math.round(Math.hypot(v.vx, v.vy, v.vz) * 3.6) });
+    this.emit('swing', { player: p.idx, result: 'hit', quality, rel: cpuAim ? null : rel, smash });
+    if (p.human) { this.streak++; this.bestStreak = Math.max(this.bestStreak, this.streak); }
     if (!opts.skipPlan) this.planReturn();
   }
 
@@ -609,6 +654,16 @@ export class TennisGame {
       if (q.plan) this.emit('cue', { player: q.idx, on: false });
       q.plan = null; q.pending = null;
     }
+    if (this.training) {
+      const streak = this.streak;
+      this.streak = 0;
+      this.phase = 'point_over';
+      this.phaseT = 0;
+      this.pointPause = 1.3;
+      this.pendingResult = null;
+      this.emit('train_point', { streak, best: this.bestStreak, reason, won: team === 0 });
+      return;
+    }
     const serverTeam = this.server.team;
     this.fault = false;
     if (reason === 'ace') this.stats.aces[team]++;
@@ -650,6 +705,7 @@ export class TennisGame {
     const fb = pred.firstBounce;
     const willBeOut = fb && Math.sign(fb.z) === rSign && (Math.abs(fb.z) > HALF_LEN + 0.02 || Math.abs(fb.x) > this.halfW + 0.02);
     const serveOut = this.rally.serve && fb && (Math.abs(fb.z) > SERVICE_LINE + 0.02 || Math.abs(fb.x) > SINGLES_HALF_W);
+    if (fb && !pred.netHit) this.emit('predict', { x: fb.x, z: fb.z, team: this.rally.lastTeam });
     if (pred.netHit || willBeOut || serveOut) {
       for (const p of this.teams[rt]) this.sendHome(p);
       for (const p of this.teams[1 - rt]) this.sendHome(p);
@@ -671,10 +727,10 @@ export class TennisGame {
     let cpuMiss = false;
     if (!p.human) {
       // Zorluk: bazen yetişemez / kaçırır
-      const missChance = 0.05 + (1 - this.skill) * 0.12 + (c.late > 0 ? 1 : 0);
+      const missChance = this.training ? (c.late > 0 ? 1 : 0) : 0.05 + (1 - this.skill) * 0.12 + (c.late > 0 ? 1 : 0);
       cpuMiss = Math.random() < missChance;
     }
-    p.plan = { t: this.time + c.t, side: c.side, bx: c.x, by: c.y, bz: c.z, cpuMiss, volley: c.volley };
+    p.plan = { t: this.time + c.t, side: c.side, bx: c.x, by: c.y, bz: c.z, cpuMiss, volley: c.volley, smash: c.side === 'sm' };
     p.tx = c.bodyX;
     p.tz = c.bodyZ;
     if (p.human) this.emit('cue', { player: p.idx, on: true, eta: c.t, side: c.side });
@@ -692,10 +748,12 @@ export class TennisGame {
       if (Math.sign(s.z) !== rSign || Math.abs(s.z) < 0.9) continue;
       if (s.bounces >= 2) break;
       const volley = s.bounces === 0;
-      if (volley && (isServeReturn || !atNet || Math.abs(s.z) > 8)) continue;
-      if (s.y < 0.25 || s.y > (volley ? 2.1 : 1.75)) continue;
+      // Yüksek top: kafa üstü smaç (fileye yakın voleyde ya da yüksek sekmede)
+      const high = s.y >= 1.85 && s.y <= 2.75 && !isServeReturn && Math.abs(s.z) < 10.5;
+      if (volley && !high && (isServeReturn || !atNet || Math.abs(s.z) > 8)) continue;
+      if (!high && (s.y < 0.25 || s.y > (volley ? 2.1 : 1.75))) continue;
 
-      for (const side of ['fh', 'bh']) {
+      for (const side of high ? ['sm'] : ['fh', 'bh']) {
         const off = this.contactOffset(p, side);
         const bodyX = s.x - off.x;
         const bodyZ = s.z - off.z;
@@ -704,7 +762,9 @@ export class TennisGame {
         const late = need - s.t;
         const sideBias = side === 'fh' ? 0 : 0.25;
         if (late <= 0) {
-          const score = Math.abs(s.y - 0.95) + s.t * 0.25 + sideBias + (volley ? -0.6 : 0) + Math.max(0, Math.abs(s.z) - HALF_LEN) * 0.4;
+          const score = side === 'sm'
+            ? -0.4 + s.t * 0.25
+            : Math.abs(s.y - 0.95) + s.t * 0.25 + sideBias + (volley ? -0.6 : 0) + Math.max(0, Math.abs(s.z) - HALF_LEN) * 0.4;
           if (score < bestScore) { bestScore = score; best = { ...s, side, bodyX, bodyZ, late: 0, volley }; }
         } else if (late < fallbackLate) {
           fallbackLate = late;
@@ -716,6 +776,11 @@ export class TennisGame {
   }
 
   cpuHit(p) {
+    if (this.training) {
+      const power = 0.4 + Math.random() * 0.2;
+      this.doHit(p, { rel: 0, power, spin: 'top', lob: false }, { aim: (Math.random() - 0.5) * 1.1, quality: 1 });
+      return;
+    }
     const opp = this.teams[1 - p.team];
     const r = rightSign(p.team);
     // Rakibin olmadığı tarafa nişan al (vuranın sağ ekseninde)

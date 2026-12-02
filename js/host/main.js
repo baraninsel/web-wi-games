@@ -14,6 +14,7 @@ const state = {
   mode: '1v1',
   format: '3games',
   difficulty: 'normal',
+  surface: 'hard',
   // cid -> {cid, connId, name, color, hand, team, rtt, connected, joinedAt}
   members: new Map(),
   connToCid: new Map(),
@@ -194,8 +195,9 @@ function seg(id, key) {
 seg('#modeSeg', 'mode');
 seg('#formatSeg', 'format');
 seg('#diffSeg', 'difficulty');
+seg('#surfaceSeg', 'surface');
 
-function perTeam() { return state.mode === '2v2' ? 2 : 1; }
+function perTeam() { return state.mode === '2v2' || state.mode === 'training' ? 2 : 1; }
 
 /** Lobi kadrosunu (takım başına sığan insanlar + yedekler) hesaplar */
 function roster() {
@@ -203,6 +205,10 @@ function roster() {
   const ms = [...state.members.values()].filter((m) => m.connected).sort((a, b) => a.joinedAt - b.joinedAt);
   const teams = [[], []];
   const bench = [];
+  if (state.mode === 'training') {
+    // Antrenmanda herkes aynı tarafta, karşıda top makinesi
+    return { teams: [ms.slice(0, 2), []], bench: ms.slice(2) };
+  }
   for (const m of ms) {
     if (teams[m.team].length < n) teams[m.team].push(m);
     else if (teams[1 - m.team].length < n) { m.team = 1 - m.team; teams[m.team].push(m); }
@@ -224,6 +230,12 @@ function renderLobby(soft = false) {
   const { teams, bench } = roster();
   for (const t of [0, 1]) {
     const html = [];
+    if (state.mode === 'training') {
+      if (t === 0) for (let i = 0; i < Math.max(1, teams[0].length); i++) html.push(slotHtml(teams[0][i], i, 0));
+      else html.push(`<div class="slot cpu"><div class="av" style="background:#334155">🎯</div><div class="nm">Top Makinesi<small>Sana sürekli top atar · zamanlamanı ms olarak gösterir</small></div></div>`);
+      $('#team' + t).innerHTML = `<div style="display:flex;flex-direction:column;gap:10px">${html.join('')}</div>`;
+      continue;
+    }
     for (let i = 0; i < perTeam(); i++) html.push(slotHtml(teams[t][i], i, t));
     $('#team' + t).innerHTML = `<div style="display:flex;flex-direction:column;gap:10px">${html.join('')}</div>`;
   }
@@ -280,7 +292,15 @@ function startMatch() {
   const cpuColors = COLORS.filter((c) => !used.has(c.hex));
   let ci = 0;
   const players = [];
-  for (const t of [0, 1]) {
+  const training = state.mode === 'training';
+  if (training) {
+    const hs = teams[0].length ? teams[0] : [null];
+    hs.forEach((m, i) => players.push(m
+      ? { name: m.name, color: m.color, hand: m.hand, human: true, cid: m.cid, team: 0, slot: i }
+      : { name: 'Robo Ece', color: COLORS[0].hex, hand: 'R', human: false, cid: null, team: 0, slot: 0 }));
+    players.push({ name: 'Top Makinesi', color: '#64748b', hand: 'R', human: false, cid: null, team: 1, slot: 0 });
+  }
+  for (const t of training ? [] : [0, 1]) {
     for (let i = 0; i < n; i++) {
       const m = teams[t][i];
       if (m) players.push({ name: m.name, color: m.color, hand: m.hand, human: true, cid: m.cid, team: t, slot: i });
@@ -289,7 +309,8 @@ function startMatch() {
   }
 
   if (state.renderer) { state.renderer.dispose(); }
-  const game = new TennisGame({ mode: state.mode, players, format: state.format, difficulty: state.difficulty });
+  const mode = training ? (players.length > 2 ? '2v2' : '1v1') : state.mode;
+  const game = new TennisGame({ mode, players, format: state.format, difficulty: state.difficulty, surface: state.surface, training });
   state.game = game;
   state.playing = true;
 
@@ -343,7 +364,19 @@ function wireGame(g) {
   g.on('net', () => sfx.net());
   g.on('toss', () => { sfx.whoosh(); showPrompt(''); });
   g.on('swing', (e) => {
-    if (e.result === 'hit') return;
+    if (e.result === 'hit') {
+      const p = g.players[e.player];
+      const R = state.renderer;
+      if (e.smash) R.popup('SMAÇ!', '#fde047', p.x, 3.3, p.z, 1.1);
+      else if (p.human && e.quality > 0.85) R.popup('MÜKEMMEL!', '#bef264', p.x, 3.3, p.z, 0.9);
+      if (p.human && e.rel != null) {
+        const ms = Math.round(e.rel * 1000);
+        send(memberOf(p), { t: 'timing', ms, q: e.quality });
+        if (g.training) R.popup(Math.abs(ms) <= 25 ? 'tam zamanında' : `${Math.abs(ms)} ms ${ms < 0 ? 'erken' : 'geç'}`, '#e2e8f0', p.x, 2.6, p.z, 0.75);
+      }
+      if (g.training) renderScore();
+      return;
+    }
     const p = g.players[e.player];
     sfx.whoosh();
     send(memberOf(p), { t: 'result', r: e.result });
@@ -362,6 +395,15 @@ function wireGame(g) {
     if (e.second) showCall('2. servis', '', 900);
   });
   g.on('call', (e) => showCall(e.text, '', e.short ? 700 : 1300));
+  g.on('train_point', (e) => {
+    showCall(e.streak ? `Seri: ${e.streak}` : 'Tekrar!', e.streak >= e.best && e.streak > 2 ? 'Yeni rekor!' : `En iyi: ${e.best}`, 1200);
+    if (e.streak >= 5) sfx.cheer(0.8);
+    renderScore();
+    for (const p of g.players) send(memberOf(p), { t: 'point', won: e.streak > 0, text: `Seri: ${e.streak}`, call: `En iyi: ${e.best}` });
+  });
+  g.on('hit', (e) => {
+    if (e.serve && e.kmh >= 165) { const p = g.players[e.player]; state.renderer.popup(`${e.kmh} km/s!`, '#fdba74', p.x, 3.3, p.z, 0.9); }
+  });
   g.on('point', (e) => {
     showPrompt('');
     const big = e.res.gameWon ? e.res.call : e.reasonText;
@@ -401,6 +443,12 @@ function sendGameStateTo(m) {
 
 function renderScore(sc = state.game.snapshot()) {
   const g = state.game;
+  if (g.training) {
+    $('#scoreboard').innerHTML = `<div class="sb-row" style="grid-template-columns:1fr auto"><span class="nm">🎯 Seri</span><span class="p" style="padding:2px 10px">${g.streak}</span></div>
+      <div class="sb-row" style="grid-template-columns:1fr auto"><span class="nm">🏅 En iyi</span><span class="g">${g.bestStreak}</span></div>
+      <div class="sb-foot">Antrenman · top karakterine gelince salla</div>`;
+    return;
+  }
   const rows = [0, 1].map((t) => {
     const dots = g.teams[t].map((p) => `<i style="background:${p.color}"></i>`).join('');
     return `<div class="sb-row ${sc.serverTeam === t ? 'serving' : ''}">

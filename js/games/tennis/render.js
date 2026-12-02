@@ -2,7 +2,26 @@ import * as THREE from '../../vendor/three.module.min.js';
 import { HALF_LEN, SINGLES_HALF_W, DOUBLES_HALF_W, SERVICE_LINE, NET_H, teamSign } from './constants.js';
 import { createCharacter, animateCharacter } from './characters.js';
 
-const BALL_VIS_R = 0.065; // görünürlük için gerçeğinden biraz büyük
+const BALL_VIS_R = 0.09; // görünürlük için gerçeğinden büyük
+const CHAR_SCALE = 1.5;  // karakterler ekranda rahat görünsün diye büyük
+
+const SURF_COLORS = {
+  hard: { court: '#2f7bb5', apron: '#2e6b57', stripes: null },
+  grass: { court: '#4f9a3c', apron: '#3d7f30', stripes: 'rgba(255,255,255,0.06)' },
+  clay: { court: '#c8653a', apron: '#b4552f', stripes: null },
+};
+
+let softTex = null;
+function softCircle() {
+  if (softTex) return softTex;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  softTex = new THREE.CanvasTexture(c);
+  return softTex;
+}
 
 function canvasTex(w, h, draw, repeat) {
   const c = document.createElement('canvas');
@@ -46,9 +65,33 @@ export class TennisRenderer {
     this.buildBall();
     this.chars = game.players.map((p, i) => {
       const c = createCharacter({ name: p.name, color: p.color, hand: p.hand, seed: i * 3 + (p.name.length || 0) });
+      c.root.scale.setScalar(CHAR_SCALE);
+      // Vurma sırası gelen oyuncunun etrafında parlayan halka
+      const halo = new THREE.Mesh(
+        new THREE.RingGeometry(0.55, 0.72, 40),
+        new THREE.MeshBasicMaterial({ color: '#d9f99d', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })
+      );
+      halo.rotation.x = -Math.PI / 2;
+      halo.position.y = 0.02;
+      c.root.add(halo);
+      c.halo = halo;
+      c.dustT = 0;
       this.scene.add(c.root);
       return c;
     });
+
+    // Topun düşeceği yeri gösteren halka
+    this.target = new THREE.Mesh(
+      new THREE.RingGeometry(0.34, 0.5, 40),
+      new THREE.MeshBasicMaterial({ color: '#ecfccb', transparent: true, opacity: 0, depthWrite: false })
+    );
+    this.target.rotation.x = -Math.PI / 2;
+    this.target.position.y = 0.02;
+    this.scene.add(this.target);
+    this.targetOn = false;
+    game.on('predict', (e) => { this.target.position.set(e.x, 0.02, e.z); this.targetOn = true; this.targetT = 0; });
+    game.on('bounce', () => { this.targetOn = false; });
+    game.on('net', () => { this.targetOn = false; });
 
     game.on('hit', (e) => this.onHit(e));
     game.on('landing', (e) => this.marker(e.x, e.z, e.in ? '#4ade80' : '#f87171'));
@@ -71,7 +114,11 @@ export class TennisRenderer {
     const aspect = w / h;
     this.camera.aspect = aspect;
     // Uzak taraftaki çiftler kortunun tamamı görünsün
-    this.camera.fov = aspect < 0.9 ? 66 : aspect < 1.45 ? 50 : 42;
+    // Yüksek yayın kamerası: kortun tamamı ekranı doldursun
+    this.camera.fov = aspect < 0.9 ? 62 : aspect < 1.45 ? 46 : 40;
+    this.camBack = 10;
+    this.camUp = 15.5;
+    this.camLook = 2.2;
     this.portrait = aspect < 0.9;
     this.camera.updateProjectionMatrix();
   }
@@ -111,14 +158,18 @@ export class TennisRenderer {
     s.add(grass);
 
     // Kort çevresi (apron) ve oyun alanı
-    const apronTex = canvasTex(256, 256, (g, w, h) => noiseFill(g, w, h, '#2e6b57', 0.05), [8, 12]);
+    const surf = SURF_COLORS[this.game.surface] || SURF_COLORS.hard;
+    const apronTex = canvasTex(256, 256, (g, w, h) => noiseFill(g, w, h, surf.apron, 0.05), [8, 12]);
     const apron = new THREE.Mesh(new THREE.PlaneGeometry(DOUBLES_HALF_W * 2 + 8, HALF_LEN * 2 + 13), new THREE.MeshStandardMaterial({ map: apronTex, roughness: 0.9 }));
     apron.rotation.x = -Math.PI / 2;
     apron.position.y = -0.005;
     apron.receiveShadow = true;
     s.add(apron);
 
-    const courtTex = canvasTex(256, 256, (g, w, h) => noiseFill(g, w, h, '#2f7bb5', 0.05), [6, 12]);
+    const courtTex = canvasTex(256, 256, (g, w, h) => {
+      noiseFill(g, w, h, surf.court, 0.05);
+      if (surf.stripes) { g.fillStyle = surf.stripes; g.fillRect(0, 0, w, h / 2); }
+    }, [6, 12]);
     const court = new THREE.Mesh(new THREE.PlaneGeometry(DOUBLES_HALF_W * 2, HALF_LEN * 2), new THREE.MeshStandardMaterial({ map: courtTex, roughness: 0.85 }));
     court.rotation.x = -Math.PI / 2;
     court.receiveShadow = true;
@@ -189,17 +240,12 @@ export class TennisRenderer {
       s.add(wall);
     }
 
-    // Tribünler + seyirciler
+    // Tribünler + seyirciler (iki yan + uzak dip)
     this.crowd = [];
-    const crowdGeo = new THREE.CapsuleGeometry(0.22, 0.35, 3, 6);
-    const crowdMat = new THREE.MeshStandardMaterial({ roughness: 0.8 });
-    const rows = 7, perRow = 30;
-    const count = rows * perRow * 2;
-    const inst = new THREE.InstancedMesh(crowdGeo, crowdMat, count);
     const palette = ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#f8fafc', '#0ea5e9', '#facc15', '#64748b'];
     const standMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.9 });
-    let k = 0;
-    const m4 = new THREE.Matrix4();
+    const seats = [];
+    const rows = 7;
     for (const sx of [-1, 1]) {
       for (let r = 0; r < rows; r++) {
         const step = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.55 * (r + 1), HALF_LEN * 2 + 6), standMat);
@@ -207,23 +253,62 @@ export class TennisRenderer {
         step.position.set(x, 0.275 * (r + 1), 0);
         step.receiveShadow = true;
         s.add(step);
-        for (let i = 0; i < perRow; i++) {
-          const z = -HALF_LEN - 2 + (i + 0.5) * ((HALF_LEN * 2 + 4) / perRow) + (Math.random() - 0.5) * 0.3;
-          const y = 0.55 * (r + 1) + 0.4;
-          if (Math.random() < 0.12) continue;
-          m4.makeTranslation(x, y, z);
-          inst.setMatrixAt(k, m4);
-          inst.setColorAt(k, new THREE.Color(palette[(Math.random() * palette.length) | 0]));
-          this.crowd.push({ x, y, z, ph: Math.random() * 6.28, k });
-          k++;
+        for (let i = 0; i < 30; i++) {
+          const z = -HALF_LEN - 2 + (i + 0.5) * ((HALF_LEN * 2 + 4) / 30) + (Math.random() - 0.5) * 0.3;
+          seats.push([x, 0.55 * (r + 1) + 0.4, z]);
         }
       }
+    }
+    const backW = DOUBLES_HALF_W * 2 + 10;
+    for (let r = 0; r < rows; r++) {
+      const z = -(HALF_LEN + 7.3 + r * 1.0);
+      const step = new THREE.Mesh(new THREE.BoxGeometry(backW, 0.55 * (r + 1), 1.0), standMat);
+      step.position.set(0, 0.275 * (r + 1), z);
+      step.receiveShadow = true;
+      s.add(step);
+      for (let i = 0; i < 26; i++) seats.push([-backW / 2 + (i + 0.5) * (backW / 26) + (Math.random() - 0.5) * 0.3, 0.55 * (r + 1) + 0.4, z]);
+    }
+    const crowdGeo = new THREE.CapsuleGeometry(0.22, 0.35, 3, 6);
+    const inst = new THREE.InstancedMesh(crowdGeo, new THREE.MeshStandardMaterial({ roughness: 0.8 }), seats.length);
+    const m4 = new THREE.Matrix4();
+    let k = 0;
+    for (const [x, y, z] of seats) {
+      if (Math.random() < 0.12) continue;
+      m4.makeTranslation(x, y, z);
+      inst.setMatrixAt(k, m4);
+      inst.setColorAt(k, new THREE.Color(palette[(Math.random() * palette.length) | 0]));
+      this.crowd.push({ x, y, z, ph: Math.random() * 6.28, k });
+      k++;
     }
     inst.count = k;
     inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     s.add(inst);
     this.crowdMesh = inst;
     this.cheer = 0;
+
+    // Hakem sandalyesi
+    const chairX = DOUBLES_HALF_W + 1.5;
+    const wood = new THREE.MeshStandardMaterial({ color: '#7c4a2a', roughness: 0.8 });
+    for (const [dx, dz] of [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.8, 6), wood);
+      leg.position.set(chairX + dx, 0.9, dz);
+      leg.castShadow = true;
+      s.add(leg);
+    }
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.1, 0.8), wood);
+    seat.position.set(chairX, 1.8, 0);
+    s.add(seat);
+    const umbrella = new THREE.Mesh(new THREE.ConeGeometry(0.9, 0.45, 16), new THREE.MeshStandardMaterial({ color: '#16a34a' }));
+    umbrella.position.set(chairX, 3.35, 0);
+    umbrella.castShadow = true;
+    s.add(umbrella);
+    const ump = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.4, 4, 8), new THREE.MeshStandardMaterial({ color: '#1e3a8a' }));
+    ump.position.set(chairX, 2.25, 0);
+    ump.castShadow = true;
+    s.add(ump);
+    const umpHead = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), new THREE.MeshStandardMaterial({ color: '#e0b48f' }));
+    umpHead.position.set(chairX, 2.75, 0);
+    s.add(umpHead);
 
     // Ağaçlar
     const trunkM = new THREE.MeshStandardMaterial({ color: '#6b4423' });
@@ -250,6 +335,9 @@ export class TennisRenderer {
     );
     this.ball.castShadow = true;
     s.add(this.ball);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softCircle(), color: '#d9f99d', transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+    glow.scale.set(0.55, 0.55, 1);
+    this.ball.add(glow);
 
     const shTex = canvasTex(64, 64, (g) => {
       const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -261,19 +349,19 @@ export class TennisRenderer {
     this.ballShadow.position.y = 0.01;
     s.add(this.ballShadow);
 
-    // İz
-    this.trailN = 18;
+    // İz: kalınlığı azalan parlak noktalar
+    this.trailN = 22;
     this.trailPos = new Float32Array(this.trailN * 3);
     const tg = new THREE.BufferGeometry();
     tg.setAttribute('position', new THREE.BufferAttribute(this.trailPos, 3));
     const alphas = new Float32Array(this.trailN);
     for (let i = 0; i < this.trailN; i++) alphas[i] = 1 - i / this.trailN;
     tg.setAttribute('alpha', new THREE.BufferAttribute(alphas, 1));
-    this.trail = new THREE.Line(tg, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false,
-      uniforms: { color: { value: new THREE.Color('#f7fee7') } },
-      vertexShader: 'attribute float alpha; varying float vA; void main(){ vA = alpha; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-      fragmentShader: 'uniform vec3 color; varying float vA; void main(){ gl_FragColor = vec4(color, vA*0.7);}',
+    this.trail = new THREE.Points(tg, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { color: { value: new THREE.Color('#ecfccb') }, scale: { value: 600 } },
+      vertexShader: 'attribute float alpha; varying float vA; uniform float scale; void main(){ vA = alpha; vec4 mv = modelViewMatrix*vec4(position,1.0); gl_PointSize = scale * (0.05 + 0.1*alpha) / -mv.z; gl_Position = projectionMatrix*mv;}',
+      fragmentShader: 'uniform vec3 color; varying float vA; void main(){ vec2 c = gl_PointCoord-0.5; float d = length(c); if(d>0.5) discard; gl_FragColor = vec4(color, vA*0.55*(1.0-d*2.0));}',
     }));
     this.trail.frustumCulled = false;
     s.add(this.trail);
@@ -295,6 +383,33 @@ export class TennisRenderer {
     m.lookAt(this.camera.position);
     this.scene.add(m);
     this.effects.push({ m, t: 0, dur: 0.3, grow: 4 + power * 6 });
+  }
+
+  /** Oyuncunun üstünde yükselip kaybolan yazı (SMAÇ!, MÜKEMMEL! ...) */
+  popup(text, color, x, y, z, size = 1) {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 128;
+    const g = c.getContext('2d');
+    g.font = '900 78px system-ui, -apple-system, Segoe UI, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 14; g.strokeStyle = 'rgba(15,23,42,0.85)';
+    g.strokeText(text, 256, 66);
+    g.fillStyle = color; g.fillText(text, 256, 66);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+    sp.renderOrder = 20;
+    sp.position.set(x, y, z);
+    this.scene.add(sp);
+    this.effects.push({ m: sp, t: 0, dur: 1.1, popup: true, base: 2.6 * size, y0: y });
+  }
+
+  dust(x, z) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: softCircle(), color: '#e2e8f0', transparent: true, opacity: 0.5, depthWrite: false }));
+    sp.position.set(x + (Math.random() - 0.5) * 0.3, 0.12, z + (Math.random() - 0.5) * 0.3);
+    sp.scale.setScalar(0.25);
+    this.scene.add(sp);
+    this.effects.push({ m: sp, t: 0, dur: 0.5, puff: true });
   }
 
   marker(x, z, color) {
@@ -345,7 +460,20 @@ export class TennisRenderer {
       c.ring.material.opacity = planned || isServer ? 0.95 : 0.55;
       const pulse = planned ? 1 + Math.sin(this.time * 14) * 0.12 : 1;
       c.ring.scale.setScalar(pulse);
+      const glowOn = (planned && p.human) || (isServer && p.human);
+      c.halo.material.opacity += ((glowOn ? 0.9 : 0) - c.halo.material.opacity) * Math.min(1, dt * 10);
+      c.halo.scale.setScalar(1 + Math.sin(this.time * 9) * 0.08);
+      // koşarken toz
+      const sp = Math.hypot(p.vx, p.vz);
+      c.dustT -= dt;
+      if (sp > 3.2 && c.dustT <= 0) { c.dustT = 0.07; this.dust(p.x, p.z); }
     });
+
+    // hedef halkası
+    this.targetT = (this.targetT || 0) + dt;
+    const tOp = this.targetOn && g.phase === 'rally' ? Math.min(0.9, this.targetT * 4) : 0;
+    this.target.material.opacity += (tOp - this.target.material.opacity) * Math.min(1, dt * 12);
+    this.target.scale.setScalar(1 + Math.sin(this.time * 10) * 0.1);
 
     // top
     this.ball.visible = g.ballVisible;
@@ -379,9 +507,20 @@ export class TennisRenderer {
     this.effects = this.effects.filter((e) => {
       e.t += dt;
       const k = e.t / e.dur;
-      e.m.scale.setScalar(1 + k * e.grow);
-      e.m.material.opacity = 1 - k;
-      if (k >= 1) { this.scene.remove(e.m); e.m.geometry.dispose(); e.m.material.dispose(); return false; }
+      if (e.popup) {
+        const pop = Math.min(1, e.t / 0.12);
+        e.m.scale.set(e.base * pop, e.base * 0.25 * pop, 1);
+        e.m.position.y = e.y0 + k * 0.9;
+        e.m.material.opacity = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
+      } else if (e.puff) {
+        e.m.scale.setScalar(0.25 + k * 0.6);
+        e.m.material.opacity = 0.45 * (1 - k);
+      } else {
+        e.m.scale.setScalar(1 + k * e.grow);
+        e.m.material.opacity = 1 - k;
+      }
+      if (k >= 1 && e.m.material.map && e.popup) e.m.material.map.dispose();
+      if (k >= 1) { this.scene.remove(e.m); if (!e.m.isSprite) e.m.geometry.dispose(); e.m.material.dispose(); return false; }
       return true;
     });
 
@@ -399,12 +538,12 @@ export class TennisRenderer {
     // kamera: yakın takımın arkasından, topu hafifçe takip
     const followX = g.ballVisible ? b.x * 0.3 : 0;
     this.camX += (followX - this.camX) * Math.min(1, dt * 2);
-    const camZ = this.portrait ? HALF_LEN + 13 : HALF_LEN + 9.8;
-    const camY = this.portrait ? 9.5 : 7.2;
+    const camZ = this.portrait ? HALF_LEN + 11 : HALF_LEN + this.camBack;
+    const camY = this.portrait ? 15 : this.camUp;
     this.shake = Math.max(0, this.shake - dt * 0.6);
     const sx = (Math.random() - 0.5) * this.shake, sy = (Math.random() - 0.5) * this.shake;
     this.camera.position.set(this.camX + sx, camY + sy, camZ);
-    this.camera.lookAt(this.camX * 0.6, 0.2, this.portrait ? -2 : -3.2);
+    this.camera.lookAt(this.camX * 0.6, 0, this.portrait ? -1.2 : this.camLook);
 
     this.renderer.render(this.scene, this.camera);
   }
