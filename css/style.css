@@ -217,3 +217,4 @@ a.btn { text-decoration: none; color: inherit; }
 .holdzone small { color: var(--muted); font-weight: 600; font-size: 14px; line-height: 1.35; }
 .holdzone.on { background: linear-gradient(160deg, rgba(250,204,21,.55), rgba(250,204,21,.25)); border-color: #fde047; transform: scale(.985); }
 .holdzone.off { opacity: .35; }
+.bstate .dbg { margin-top: 6px; font-size: 13px; color: #cbd5e1; font-weight: 700; min-height: 1em; }

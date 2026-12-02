@@ -288,7 +288,17 @@ const bowl = new BowlSwing({
     setHoldEnabled(false);
     $('#bBig').textContent = 'Atıldı! 🎳';
     $('#bSub').textContent = `Güç %${Math.round(r.power * 100)}`;
-    $('#lastSwing').textContent = r.raw ? `ω ${r.raw.ws} · bilek ${r.raw.wr} · yan ${r.raw.wl}` : '';
+    const pc = (v) => `%${Math.round(Math.abs(v) * 100)}`;
+    const side = (v) => (v > 0 ? 'sola ↶' : 'sağa ↷');
+    let txt = Math.abs(r.spin) < 0.05 ? 'Falso yok (düz)' : `Falso ${side(r.spin)} ${pc(r.spin)}`;
+    if (r.parts) {
+      const bits = [];
+      if (Math.abs(r.parts.wrist) >= 0.05) bits.push(`bilek ${side(r.parts.wrist)} ${pc(r.parts.wrist)}`);
+      if (Math.abs(r.parts.pull) >= 0.05) bits.push(`çekiş ${side(r.parts.pull)} ${pc(r.parts.pull)}`);
+      if (bits.length) txt += ` · ${bits.join(', ')}`;
+    }
+    $('#bDbg').textContent = txt;
+    $('#lastSwing').textContent = r.raw ? `ω ${r.raw.ws} · bilek ${r.raw.wr} · yan ${r.raw.wl} · σ${r.raw.sg} · m${r.raw.map}` : '';
     vibrate(30);
   },
   onFail(why) {
@@ -300,6 +310,9 @@ const bowl = new BowlSwing({
   },
 });
 bowl.setSensitivity(sens);
+const paintFlip = () => { $('#flipBtn').textContent = `Bowling falso yönü: ${bowl.flip ? 'TERS' : 'normal'}`; };
+paintFlip();
+$('#flipBtn').addEventListener('click', () => { bowl.setFlip(!bowl.flip); paintFlip(); });
 
 function setSportView(bowling) {
   $('#bowlPad').classList.toggle('hidden', !bowling);
@@ -315,6 +328,7 @@ function onBowlTurn(msg) {
   myTurn = !!msg.you;
   const roll = msg.fresh ? 'ilk atış' : 'yedek atış';
   if (myTurn) {
+    $('#bDbg').textContent = '';
     $('#bBig').textContent = 'Sıra sende! 🎳';
     $('#bSub').textContent = `${msg.frame}/${msg.frames}. frame · ${roll}`;
     aimState.pos = msg.pos || 0; aimState.ang = msg.ang || 0;

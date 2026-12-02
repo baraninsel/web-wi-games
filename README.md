@@ -33,7 +33,7 @@ Kurallar gerçek tenisle aynı: 15-30-40, deuce/avantaj, servis kutusu, 2. servi
 | **TUT** alanına basılı tut, kolu geri sal, ileri sallarken bırak | Atış |
 | Hızlı / yavaş salla | Hızlı top az kıvrılır, yavaş top çok kıvrılır |
 | Bırakırken bileği saat yönünün tersine / saat yönüne çevir | Sola / sağa falso (kanca) |
-| Kolu yana savur | Top o yöne sapar |
+| Bırakırken kolu sola / sağa çek | Sola / sağa falso (bilekle toplanır) |
 
 - **Pist fiziği:** Pistin ilk 12 metresi yağlıdır, top kayar. Kuru bölümde falso tutar, top kıvrılır, sonra yuvarlanmaya geçer.
   - Topun alt noktasının kayma hızı sürtünmeyle sıfırlanır; kanca bundan kendiliğinden çıkar.
@@ -41,7 +41,8 @@ Kurallar gerçek tenisle aynı: 15-30-40, deuce/avantaj, servis kutusu, 2. servi
 - **Lobutlar:** cannon-es ile gerçek çarpışma (kickback duvarları, çukur, perde dahil). Cepten kancayla giren top çoğunlukla strike yapar, tam kafadan düz top sık sık split bırakır.
 - **Telefon analizi** (`js/controller/bowl.js`) telefonun elde nasıl tutulduğundan bağımsız çalışır:
   - Sallama ekseni jiroskoptan, omuz yönü ivmeden bulunur.
-  - Bilek çevirme falsoya, kolun hızı topun hızına, yana savurma yöne çevrilir.
+  - Bilek çevirme ve kolu yana çekme falsoya, kolun hızı topun hızına çevrilir.
+  - Tarayıcıların farklı jiroskop eksen sırası/işaretleri, yerçekiminin dönüşünden (dg/dt = −ω × g) 48 olası eşleme denenerek otomatik bulunur.
   - İvme işaretini ters veren tarayıcılar ekrana bakarken tutuşla kendiliğinden düzeltilir.
 - Kurallar: strike/spare bonusları, 10. frame'de ekstra atış, split tespiti. 3, 5 ya da 10 frame seçilebilir.
 

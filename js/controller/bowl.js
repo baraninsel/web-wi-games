@@ -5,7 +5,20 @@
 //   bu yüzden accelerationIncludingGravity'nin s'ye dik bileşeni r'yi verir.
 //   Bazı tarayıcılar (eski iOS) ivmeyi ters işaretle verir: telefon dik tutulup ekrana bakılırken
 //   ölçülen yerçekimi yönünden bu işaret (sigma) kendiliğinden öğrenilir.
-//   ω·s -> topun hızı,  ω·r (bilek çevirme) -> falso,  ω·l (kolu yana savurma) -> yön sapması.
+//   ω·s -> topun hızı,  ω·r (bilek çevirme) + ω·l (kolu sola/sağa çekme) -> falso.
+//
+// Tarayıcılar jiroskop eksenlerini farklı sırayla/işaretle verebiliyor. Bu yüzden telefon her
+// hareket ettiğinde yerçekimi vektörünün dönüşü (dg/dt = −ω × g) ile 48 olası eksen eşlemesi
+// karşılaştırılır ve veriye en iyi uyan seçilir (telefona kaydedilir).
+
+const PERMS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+const MAPS = [];
+for (const p of PERMS) for (const a of [1, -1]) for (const b of [1, -1]) for (const c of [1, -1]) MAPS.push({ p, s: [a, b, c] });
+const mapW = (m, w) => [m.s[0] * w[m.p[0]], m.s[1] * w[m.p[1]], m.s[2] * w[m.p[2]]];
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('salla.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('salla.' + k, JSON.stringify(v)); } catch (e) { /* yok say */ } },
+};
 
 const DEG = Math.PI / 180;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -32,13 +45,49 @@ export class BowlSwing {
     this._h = (e) => this._onMotion(e);
     this.enabled = false;
     this.count = 0;
-    const iOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    this.sigma = iOS ? -1 : 1; // ilk tahmin; dik tutuşta düzeltilir
+    this.sigma = store.get('sigma', 1); // spesifikasyona göre; ekrana bakarken doğrulanır
     this.upEma = 0;
     this.calibrated = false;
+    this.flip = store.get('spinFlip', false);
+    // jiroskop eksen eşlemesi (0 = spesifikasyon)
+    this.mapIdx = store.get('gmap', 0);
+    this.mapErr = new Float64Array(MAPS.length);
+    this.mapN = 0;
+    this.prevCal = null;
   }
 
   setSensitivity(v) { this.sens = v; }
+  setFlip(on) { this.flip = !!on; store.set('spinFlip', this.flip); }
+
+  /** Yerçekimi dönüşünden jiroskop eşlemesini öğren. g: yerçekimi (işaret önemsiz), w: ham ω. */
+  _calibrate(t, wRaw, g) {
+    const prev = this.prevCal;
+    this.prevCal = { t, w: wRaw, g };
+    if (!prev || !g || !prev.g) return;
+    const dt = (t - prev.t) / 1000;
+    if (dt <= 0.004 || dt > 0.06) return;
+    const wm = [(wRaw[0] + prev.w[0]) / 2 * DEG, (wRaw[1] + prev.w[1]) / 2 * DEG, (wRaw[2] + prev.w[2]) / 2 * DEG];
+    if (norm(wm) < 25 * DEG || norm(wm) > 1500 * DEG) return;
+    const gm = scale([g[0] + prev.g[0], g[1] + prev.g[1], g[2] + prev.g[2]], 0.5);
+    const act = scale(sub(g, prev.g), 1 / dt);
+    const an = dot(act, act);
+    if (an < 1) return;
+    for (let i = 0; i < MAPS.length; i++) {
+      const pred = scale(cross(mapW(MAPS[i], wm), gm), -1);
+      const d = sub(act, pred);
+      this.mapErr[i] = this.mapErr[i] * 0.995 + dot(d, d) / (an + dot(pred, pred));
+    }
+    this.mapN++;
+    if (this.mapN % 20 === 0 && this.mapN >= 40) {
+      let best = 0, second = -1;
+      for (let i = 1; i < MAPS.length; i++) if (this.mapErr[i] < this.mapErr[best]) best = i;
+      for (let i = 0; i < MAPS.length; i++) if (i !== best && (second < 0 || this.mapErr[i] < this.mapErr[second])) second = i;
+      if (best !== this.mapIdx && this.mapErr[best] < 0.4 * this.mapErr[second]) {
+        this.mapIdx = best;
+        store.set('gmap', best);
+      }
+    }
+  }
   enable() { if (!this.enabled) { window.addEventListener('devicemotion', this._h); this.enabled = true; } }
   disable() { window.removeEventListener('devicemotion', this._h); this.enabled = false; }
 
@@ -66,21 +115,33 @@ export class BowlSwing {
     const dt = this.lastT ? Math.min(0.05, (now - this.lastT) / 1000) : 0.016;
     this.lastT = now;
     const ag = e.accelerationIncludingGravity;
-    if (!this.holding && ag && ag.y != null) {
-      // Ekrana bakarken telefon dik durur: yerçekimi tepkisi +y yönünde olmalı (spesifikasyon).
-      const n = Math.hypot(ag.x, ag.y, ag.z);
-      if (n > 8.3 && n < 11.3) {
-        this.upEma = this.upEma * 0.97 + (ag.y / n) * 0.03;
-        if (Math.abs(this.upEma) > 0.6) { this.sigma = this.upEma > 0 ? 1 : -1; this.calibrated = true; }
+    const la = e.acceleration;
+    const n = ag && ag.y != null ? Math.hypot(ag.x, ag.y, ag.z) : 0;
+    if (!this.holding && n > 8.3 && n < 11.3) {
+      // Ekrana bakarken telefon dik ya da yukarı bakar: yerçekimi tepkisi +y/+z yönünde olmalı.
+      const up = (ag.y * 0.6 + ag.z * 0.8) / n;
+      this.upEma = this.upEma * 0.97 + up * 0.03;
+      if (Math.abs(this.upEma) > 0.55) {
+        const sg = this.upEma > 0 ? 1 : -1;
+        if (sg !== this.sigma) store.set('sigma', sg);
+        this.sigma = sg; this.calibrated = true;
       }
     }
-    if (!this.holding && !(this.releaseAt && now - this.releaseAt < 120)) return;
     const rr = e.rotationRate;
     if (!rr) return;
-    // ω cihaz ekseninde (derece/sn): x=beta, y=gamma, z=alpha
-    const w = [rr.beta || 0, rr.gamma || 0, rr.alpha || 0];
-    const a = ag && ag.x != null ? [ag.x * this.sigma, ag.y * this.sigma, ag.z * this.sigma] : null;
-    this.samples.push({ t: now, w, a, dt });
+    // ham ω (derece/sn), spesifikasyon sırasıyla: x=beta, y=gamma, z=alpha
+    const wRaw = [rr.beta || 0, rr.gamma || 0, rr.alpha || 0];
+    // eksen eşlemesi kalibrasyonu: yerçekimi = ivme(yerçekimli) − doğrusal ivme
+    let g = null;
+    if (n) {
+      if (la && la.x != null) g = [ag.x - la.x, ag.y - la.y, ag.z - la.z];
+      else if (n > 8.6 && n < 11) g = [ag.x, ag.y, ag.z];
+    }
+    this._calibrate(now, wRaw, g);
+    if (!this.holding && !(this.releaseAt && now - this.releaseAt < 120)) return;
+    const w = mapW(MAPS[this.mapIdx], wRaw);
+    const a = n ? [ag.x * this.sigma, ag.y * this.sigma, ag.z * this.sigma] : null;
+    this.samples.push({ t: now, w, wRaw, a, dt });
     if (this.samples.length > 600) this.samples.shift();
 
     // Ekrandaki karakterin kolu için kaba açı (sadece görüntü)
@@ -103,6 +164,8 @@ export class BowlSwing {
     const S = this.samples;
     const tr = this.releaseAt;
     if (S.length < 6) return this.onFail && this.onFail('nodata');
+    // atış sırasında eşleme güncellenmiş olabilir: hepsini güncel eşlemeyle yeniden hesapla
+    for (const s of S) s.w = mapW(MAPS[this.mapIdx], s.wRaw);
     const win = (a, b) => S.filter((s) => s.t >= tr + a && s.t <= tr + b);
 
     // 1) Bırakma anına yakın en güçlü dönüş = ileri sallama
@@ -175,18 +238,25 @@ export class BowlSwing {
     // Güç: 160..760 derece/sn arası (hassasiyetle kayar)
     const lo = 170 - this.sens * 70, hi = 760 - this.sens * 200;
     const power = clamp((ws - lo) / (hi - lo), 0, 1);
-    // Falso: bilek çevirme. Küçük titremeler yok sayılır.
+    // Falso iki kaynaktan gelir (ikisi de + = sola kıvrılır):
+    //  1) bilek çevirme (saat yönünün tersine = sola)
     const dead = 55;
     const tw = Math.abs(wr) < dead ? 0 : (Math.abs(wr) - dead) * Math.sign(wr);
-    const spin = clamp(tw / (420 - this.sens * 120), -1, 1);
-    // Yön: elin hız vektörünün yana sapması (derece). Ölü bölge + yumuşatma.
-    let dir = Math.atan2(-wl, ws) / DEG * 0.2;
-    dir = Math.abs(dir) < 1 ? 0 : dir - Math.sign(dir) * 1;
-    dir = clamp(dir, -3, 3);
+    const spinWrist = tw / (420 - this.sens * 120);
+    //  2) kolu bırakırken sola/sağa çekmek (elin yana hızı / ileri hızı)
+    const lat = wl / Math.max(ws, 1); // + = el sola gidiyor
+    const spinPull = Math.abs(lat) < 0.06 ? 0 : (Math.abs(lat) - 0.06) * Math.sign(lat) * (2.6 + this.sens);
+    let spin = clamp(spinWrist + spinPull, -1, 1);
+    if (this.flip) spin = -spin;
+    // Yön: çekişin küçük bir kısmı topu da o yöne saptırır
+    let dir = Math.atan(-lat) / DEG * 0.08;
+    dir = Math.abs(dir) < 0.4 ? 0 : dir - Math.sign(dir) * 0.4;
+    dir = clamp(dir, -1.5, 1.5);
 
     this.onThrow && this.onThrow({
       power: +power.toFixed(3), spin: +spin.toFixed(3), dir: +dir.toFixed(2),
-      raw: { ws: Math.round(ws), wr: Math.round(wr), wl: Math.round(wl), acc: !!accS.length, sg: this.sigma, cal: this.calibrated },
+      parts: { wrist: +clamp(spinWrist, -1, 1).toFixed(2), pull: +clamp(spinPull, -1, 1).toFixed(2) },
+      raw: { ws: Math.round(ws), wr: Math.round(wr), wl: Math.round(wl), acc: !!accS.length, sg: this.sigma, cal: this.calibrated, map: this.mapIdx },
     });
   }
 

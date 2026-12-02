@@ -57,14 +57,14 @@ test('motor: insan oyuncu zamanında sallayınca topa vurur', () => {
     { name: 'İnsan', color: '#fff', hand: 'R', human: true, team: 0, slot: 0 },
     { name: 'CPU', color: '#fff', hand: 'R', human: false, team: 1, slot: 0 },
   ];
-  const g = new TennisGame({ mode: '1v1', players, format: '1game', difficulty: 'easy' });
+  const g = new TennisGame({ mode: '1v1', players, format: 'set', difficulty: 'easy' });
   const queue = [];
   let hits = 0;
   g.on('serve_ready', (e) => { if (e.server === 0) queue.push(g.time + 0.5); });
   g.on('toss', (e) => { if (e.server === 0) queue.push(g.time + 0.58); });
   g.on('cue', (e) => { if (e.on) queue.push(g.time + e.eta - 0.03); });
   g.on('swing', (e) => { if (e.player === 0 && e.result === 'hit') hits++; });
-  for (let t = 0; t < 120; t += 1 / 120) {
+  for (let t = 0; t < 240; t += 1 / 120) {
     for (let i = queue.length - 1; i >= 0; i--) {
       if (g.time >= queue[i]) { queue.splice(i, 1); g.swing(0, { power: 0.7, spin: 'top' }, 0.02); }
     }
@@ -78,7 +78,7 @@ test('motor: 200 ms gecikmeli (sunucu üzerinden) vuruşlar geri sarılarak işl
     { name: 'İnsan', color: '#fff', hand: 'R', human: true, team: 0, slot: 0 },
     { name: 'CPU', color: '#fff', hand: 'R', human: false, team: 1, slot: 0 },
   ];
-  const g = new TennisGame({ mode: '1v1', players, format: '1game', difficulty: 'easy' });
+  const g = new TennisGame({ mode: '1v1', players, format: 'set', difficulty: 'easy' });
   const LAT = 0.2;
   const queue = []; // {at: gerçek sallama zamanı}
   const res = { hit: 0, other: 0 };
@@ -86,7 +86,7 @@ test('motor: 200 ms gecikmeli (sunucu üzerinden) vuruşlar geri sarılarak işl
   g.on('toss', (e) => { if (e.server === 0) queue.push(g.time + 0.58); });
   g.on('cue', (e) => { if (e.on) queue.push(g.time + e.eta + 0.02); });
   g.on('swing', (e) => { if (e.player === 0) res[e.result === 'hit' ? 'hit' : 'other']++; });
-  for (let t = 0; t < 120; t += 1 / 120) {
+  for (let t = 0; t < 240; t += 1 / 120) {
     for (let i = queue.length - 1; i >= 0; i--) {
       // mesaj iPad'e LAT saniye sonra ulaşır; iPad gecikmeyi LAT olarak tahmin eder
       if (g.time >= queue[i] + LAT) { queue.splice(i, 1); g.swing(0, { power: 0.7, spin: 'top' }, LAT); }

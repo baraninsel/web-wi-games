@@ -58,6 +58,7 @@
       <div class="meter"><i id="meter"></i></div>
       <div class="hint">Telefonu salla: çubuk dolarsa vuruş algılanır. Hiç vurmadan tetikleniyorsa hassasiyeti azalt.</div>
       <button class="btn" id="testSwing" type="button">Test vuruşu (sensörsüz)</button>
+      <button class="btn" id="flipBtn" type="button">Bowling falso yönü: normal</button>
       <button class="btn" id="leaveBtn" type="button">Odadan çık</button>
     </div>
 
@@ -69,14 +70,14 @@
     </div>
 
     <div id="bowlPad" class="hidden">
-      <div class="card bstate"><div class="big" id="bBig">Bowling</div><div class="sub" id="bSub"></div></div>
+      <div class="card bstate"><div class="big" id="bBig">Bowling</div><div class="sub" id="bSub"></div><div class="dbg" id="bDbg"></div></div>
       <div class="card aimrow" id="aimBox">
         <span>Duruş yeri (sağa / sola kay)</span>
         <div class="slider" id="posSl"><div class="track"></div><div class="mid"></div><div class="knob">⇆</div></div>
         <span>Atış yönü</span>
         <div class="slider" id="angSl"><div class="track"></div><div class="mid"></div><div class="knob">↑</div></div>
       </div>
-      <div class="holdzone off" id="holdZone"><b>TUT</b><small>Telefonu top gibi kavra, başparmağınla burada basılı tut.<br>Kolunu geriye sal, ileri sallarken parmağını kaldır.<br>Bırakırken bileğini çevirirsen falso verirsin.</small></div>
+      <div class="holdzone off" id="holdZone"><b>TUT</b><small>Telefonu top gibi kavra, başparmağınla burada basılı tut.<br>Kolunu geriye sal, ileri sallarken parmağını kaldır.<br>Bırakırken kolunu sola/sağa çekersen ya da bileğini çevirirsen falso verirsin.</small></div>
     </div>
 
     <div class="ctl-bottom">
