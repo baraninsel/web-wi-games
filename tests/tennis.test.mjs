@@ -96,3 +96,43 @@ test('motor: 200 ms gecikmeli (sunucu üzerinden) vuruşlar geri sarılarak işl
   assert.ok(res.hit >= 10, `isabet: ${res.hit}, kaçan: ${res.other}`);
   assert.ok(res.hit > res.other * 4, `isabet: ${res.hit}, kaçan: ${res.other}`);
 });
+
+test('motor: rastgele/sürekli sallayarak sayı kazanılamaz', () => {
+  const players = [
+    { name: 'Sallayan', color: '#fff', hand: 'R', human: true, team: 0, slot: 0 },
+    { name: 'CPU', color: '#fff', hand: 'R', human: false, team: 1, slot: 0 },
+  ];
+  const g = new TennisGame({ mode: '1v1', players, format: '3games', difficulty: 'normal' });
+  let won = 0, lost = 0, next = 0;
+  g.on('point', (e) => { if (e.team === 0) won++; else lost++; });
+  for (let t = 0; t < 400; t += 1 / 120) {
+    if (g.time >= next) { g.swing(0, { power: 0.8, spin: 'top' }, 0.03); next = g.time + 0.38 + Math.random() * 0.35; }
+    g.update(1 / 120);
+  }
+  assert.ok(lost > won * 3, `kazandı ${won}, kaybetti ${lost}`);
+});
+
+test('motor: iyi zamanlanmış servisler nadiren hata olur', () => {
+  const players = [
+    { name: 'Servisçi', color: '#fff', hand: 'R', human: true, team: 0, slot: 0 },
+    { name: 'CPU', color: '#fff', hand: 'R', human: false, team: 1, slot: 0 },
+  ];
+  let serves = 0, faults = 0;
+  for (let k = 0; k < 60; k++) {
+    const g = new TennisGame({ mode: '1v1', players, format: '1game', difficulty: 'normal' });
+    g.on('call', (e) => { if (/Hata/.test(e.text)) faults++; });
+    g.on('point', (e) => { if (e.reason === 'double') faults++; });
+    g.on('hit', (e) => { if (e.serve) serves++; });
+    let toss = null, swung = false;
+    g.on('serve_ready', () => { toss = g.time + 0.3; swung = false; });
+    g.on('toss', () => { toss = null; setSwing = g.time + 0.58 + (Math.random() - 0.5) * 0.12; });
+    let setSwing = null;
+    for (let t = 0; t < 6 && serves < k + 1; t += 1 / 120) {
+      if (toss != null && g.time >= toss) { g.swing(0, { power: 0.9 }, 0); toss = null; }
+      if (setSwing != null && g.time >= setSwing && !swung) { swung = true; g.swing(0, { power: 0.9 }, 0); setSwing = null; }
+      g.update(1 / 120);
+    }
+  }
+  assert.ok(serves >= 50, `servis: ${serves}`);
+  assert.ok(faults / serves < 0.12, `hata oranı ${faults}/${serves}`);
+});

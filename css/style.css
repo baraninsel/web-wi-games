@@ -166,3 +166,4 @@ h1, h2, h3 { margin: 0; }
 .hand { display: inline-flex; gap: 6px; }
 .lobby-main, .teams > *, .join-card { min-width: 0; }
 @media (max-width: 1000px) { .opt-row > label { width: 100%; } .opts { gap: 10px; } }
+a.btn { text-decoration: none; color: inherit; }

@@ -52,18 +52,44 @@ handSeg.addEventListener('click', (e) => {
   handSeg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
 });
 
-$('#joinForm').addEventListener('submit', async (e) => {
+// Yazı yazılan sayfada telefonu sallamak iPhone'da "Geri Al" penceresini açar.
+// Bu yüzden form gönderilince yazı alanı olmayan temiz bir sayfaya geçilir.
+function carryParams(extra) {
+  const u = new URL('play.html', location.href);
+  for (const k of ['local', 'mqtt', 'nop2p', 'norelay']) if (params.has(k)) u.searchParams.set(k, params.get(k));
+  for (const [k, v] of Object.entries(extra)) u.searchParams.set(k, v);
+  return u.toString();
+}
+
+$('#joinForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const code = $('#code').value.trim();
   const name = $('#name').value.trim();
   if (!/^\d{4}$/.test(code) || !name) return;
-  unlockAudio();
-  // iOS: izin isteği doğrudan kullanıcı dokunuşunda yapılmalı
-  const granted = await requestMotionPermission();
   store.set('room', code); store.set('name', name); store.set('color', color); store.set('hand', hand);
-  me.name = name;
-  start(code, granted);
+  document.activeElement && document.activeElement.blur();
+  location.replace(carryParams({ room: code, go: '1' }));
 });
+
+const savedName = store.get('name', '');
+if (params.get('go') && params.get('room') && savedName) {
+  const code = params.get('room');
+  $('#joinView').remove(); // yazı alanları belgeden tamamen kalksın
+  $('#readyView').classList.remove('hidden');
+  $('#readyName').textContent = savedName;
+  $('#readyRoom').textContent = `Oda ${code}`;
+  $('#readyAv').style.background = color;
+  $('#readyAv').textContent = (savedName[0] || '?').toUpperCase();
+  $('#editLink').href = carryParams({ room: code });
+  $('#readyBtn').addEventListener('click', async () => {
+    unlockAudio();
+    // iOS: izin isteği doğrudan kullanıcı dokunuşunda yapılmalı
+    const granted = await requestMotionPermission();
+    me.name = savedName;
+    $('#readyView').classList.add('hidden');
+    start(code, granted);
+  });
+}
 
 /* --------------------------------------------------------------- kumanda */
 
@@ -86,7 +112,7 @@ detector.setSensitivity(sens);
 $('#sens').addEventListener('input', (e) => { detector.setSensitivity(+e.target.value); store.set('sens', +e.target.value); });
 
 function start(code, granted) {
-  $('#joinView').classList.add('hidden');
+  $('#joinView')?.classList.add('hidden');
   $('#padView').classList.remove('hidden');
   $('#meName').textContent = me.name;
   paintMe();

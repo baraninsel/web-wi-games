@@ -32,6 +32,19 @@
     </form>
   </main>
 
+  <!-- HAZIR: yazı alanı olmayan temiz sayfa (iPhone 'Sallayarak Geri Al' çıkmasın diye) -->
+  <main class="ctl hidden" id="readyView">
+    <h1 class="logo" style="font-size:38px">Salla<b>Spor</b></h1>
+    <div class="card" style="padding:22px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center">
+      <div class="av" id="readyAv" style="width:72px;height:72px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:32px"></div>
+      <div style="font-size:26px;font-weight:900" id="readyName"></div>
+      <div class="muted" id="readyRoom"></div>
+    </div>
+    <button class="btn primary big" id="readyBtn" type="button" style="padding:26px">Bağlan ve oyna 🎾</button>
+    <div class="warn">⚠️ Telefonu sıkıca tut, çevrende boşluk olsun. iPhone'da “Hareket ve yön” izni sorulursa <b>İzin Ver</b>'e dokun.</div>
+    <a class="btn" id="editLink" href="play.html">✏️ İsim / renk değiştir</a>
+  </main>
+
   <!-- KUMANDA -->
   <main class="ctl hidden" id="padView">
     <div class="ctl-top">

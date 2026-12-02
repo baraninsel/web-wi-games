@@ -15,9 +15,11 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 
 // Vuruş zamanlama penceresi (saniye). Negatif = erken.
-const EARLY_WINDOW = 0.45;
-const LATE_WINDOW = 0.24;
-const TIMING_SCALE = 0.2; // bu kadar erken/geç => tam köşe
+// Wii tarzı: yön zamanlamayla seçilir, top çoğunlukla içeri düşer; hata sadece kötü zamanlamada.
+const EARLY_WINDOW = 0.32;   // bundan erken sallarsan ıska (o top için hakkın yanar)
+const LATE_WINDOW = 0.22;    // bundan geç sallarsan ıska
+const SWING_IGNORE = 1.0;    // temastan bu kadar önceki sallamalar (önceki vuruşun devamı) yok sayılır
+const TIMING_SCALE = 0.18;   // bu kadar erken/geç => tam köşe
 const TOSS_VY = 5.2;
 const TOSS_IDEAL = 0.58; // atıştan sonra ideal vuruş anı
 const REACH = 1.7;
@@ -81,7 +83,7 @@ export class TennisGame {
     const ts = this.time - age;
 
     if (this.phase === 'serve_ready' && p === this.server) {
-      this.toss();
+      this.toss(age);
       return;
     }
     if (this.phase === 'toss' && p === this.server) {
@@ -106,12 +108,22 @@ export class TennisGame {
       return;
     }
     const rel = ts - plan.t; // negatif => erken
+    if (plan.burned) {
+      // Bu top için hakkını kullandın (rastgele sallamayla oynanmasın)
+      this.startSwingAnim(p, plan.side);
+      return;
+    }
+    if (rel < -SWING_IGNORE) {
+      // Top daha çok uzakta: önceki vuruşun devamı/rastgele hareket, ceza yok
+      return;
+    }
     if (rel < -EARLY_WINDOW) {
-      // Çok erken: boşa salla ama planı koru (bir daha deneyebilir)
+      plan.burned = true;
       this.startSwingAnim(p, plan.side);
       this.emit('swing', { player: p.idx, result: 'early' });
       return;
     }
+    plan.burned = true;
     const params = { rel, power, spin, lob };
     if (rel <= 0) {
       if (this.time < plan.t) {
@@ -301,7 +313,8 @@ export class TennisGame {
     });
   }
 
-  toss() {
+  /** age: telefon sallamasının iPad'e ulaşma gecikmesi — atış o ana göre başlatılır */
+  toss(age = 0) {
     if (this.phase !== 'serve_ready') return;
     const s = this.server;
     const r = rightSign(s.team);
@@ -312,7 +325,9 @@ export class TennisGame {
     });
     this.phase = 'toss';
     this.phaseT = 0;
-    this.tossT = this.time;
+    this.tossT = this.time - age;
+    // top, gecikme kadar zaten havada yol almış olmalı
+    for (let t = 0; t < age - 1e-6; t += STEP) stepBall(this.ball, STEP, null);
     this.cpuServeDone = false;
     this.cpuServeAt = TOSS_IDEAL + gauss() * 0.09 * (1 - this.skill);
     s.anim.tossT = this.time;
@@ -320,21 +335,36 @@ export class TennisGame {
   }
 
   hitServe(s, { dt, power, spin }) {
-    const quality = clamp(1 - Math.abs(dt) / 0.3, 0, 1);
+    // Zamanlama (top tepedeyken vurmak) hızı belirler; servis neredeyse her zaman kutuya düşer.
+    const quality = clamp(1 - Math.abs(dt) / 0.32, 0, 1);
     const deuce = this.score.deuceSide();
     const rt = 1 - s.team;
     const boxX = (deuce ? 1 : -1) * rightSign(rt);
     const aimT = clamp(dt / 0.2, -1, 1); // erken => orta (T), geç => dışa (geniş)
     const sgn = teamSign(s.team);
-    let tx = boxX * lerp(0.7, SINGLES_HALF_W - 0.6, (aimT + 1) / 2);
-    let tz = -sgn * (4.5 + power * 1.35);
-    const sigma = 0.12 + (1 - quality) * 1.15 + power * power * 0.45;
-    tx += gauss() * sigma;
-    tz += gauss() * sigma * 0.9;
+    const second = this.fault;
+    let ax = lerp(0.6, SINGLES_HALF_W - 0.45, (aimT + 1) / 2) + gauss() * (0.1 + (1 - quality) * 0.3);
+    let az = lerp(4.4, SERVICE_LINE - 0.4, power) + gauss() * (0.1 + (1 - quality) * 0.25);
+    ax = clamp(ax, 0.35, SINGLES_HALF_W - 0.2);
+    az = clamp(az, 3.4, SERVICE_LINE - 0.15);
 
-    const h = 16 + power * 23 * (0.7 + 0.3 * quality);
+    // Hata sadece kötü zamanlamada ya da aşırı sert+özensiz vuruşta
+    let faultP = quality < 0.15 ? 0.3 : quality < 0.4 ? 0.1 : 0.03;
+    if (power > 0.9 && quality < 0.6) faultP += 0.07;
+    if (second) faultP *= 0.4;
+    let allowNet = false;
+    if (Math.random() < faultP) {
+      const r = Math.random();
+      if (r < 0.45) az = SERVICE_LINE + 0.3 + Math.random() * 0.9;      // uzun
+      else if (r < 0.75) ax = SINGLES_HALF_W + 0.25 + Math.random() * 0.6; // geniş
+      else { allowNet = true; az = 1.2; }                                   // fileye
+    }
+    const tx = boxX * ax;
+    const tz = -sgn * az;
+
+    let h = 13 + power * 9 + power * quality * 19; // ~ 90–190 km/s
+    if (second) h *= 0.82;
     const gEff = G + 2.5;
-    const allowNet = quality < 0.35 && Math.random() < 0.55;
     const v = this.solveShot(this.ball, tx, tz, h, gEff, NET_H + 0.04, allowNet);
 
     Object.assign(this.ball, { vx: v.vx, vy: v.vy, vz: v.vz, spin: 'flat', spinAcc: 2.5, netHit: false, bounces: 0, rolling: false });
@@ -387,20 +417,30 @@ export class TennisGame {
     } else {
       const tn = clamp(rel / TIMING_SCALE, -1, 1);
       const handSign = p.hand === 'L' ? -1 : 1;
-      // Sağ elli forehand'de erken vuruş topu sola (çapraz) çeker
-      aim = clamp(tn * (side === 'fh' ? 1 : -1) * handSign + gauss() * 0.12, -1.15, 1.15);
+      // Sağ elli forehand'de erken vuruş topu sola (çapraz) çeker, geç vuruş sağa iter
+      aim = clamp(tn * (side === 'fh' ? 1 : -1) * handSign + gauss() * 0.08, -1, 1);
       const window = rel < 0 ? EARLY_WINDOW : LATE_WINDOW;
-      quality = clamp(1 - Math.abs(rel) / (window * 0.9), 0, 1);
-      quality = Math.max(quality, 0.15);
+      quality = clamp(1 - Math.abs(rel) / window, 0, 1);
     }
 
     const r = rightSign(team);
-    let tx = r * aim * (this.halfW - 0.75);
-    let depth = lob ? 9 + power * 1.8 : 5.2 + power * 5.2;
-    let tz = -sgn * depth;
-    const sigma = 0.2 + (1 - quality) * 1.25 + power * power * 0.45;
-    tx += gauss() * sigma;
-    tz += -sgn * gauss() * sigma * 0.9;
+    let ax = aim * (this.halfW - 0.55) + gauss() * (0.1 + (1 - quality) * 0.35);
+    let depth = (lob ? 8.8 + power * 1.6 : 5.6 + power * 4.6) + gauss() * (0.15 + (1 - quality) * 0.4);
+    ax = clamp(ax, -(this.halfW - 0.25), this.halfW - 0.25);
+    depth = clamp(depth, 3.2, HALF_LEN - 0.3);
+
+    // Hata (dışarı / file) sadece kötü zamanlamada ya da aşırı sert+özensiz vuruşta
+    let errP = quality < 0.2 ? 0.3 : quality < 0.45 ? 0.1 : 0.02;
+    if (power > 0.92 && quality < 0.6) errP += 0.07;
+    let forceNet = false;
+    if (Math.random() < errP) {
+      const k = Math.random();
+      if (k < 0.4) depth = HALF_LEN + 0.4 + Math.random() * 1.2;                                  // uzun
+      else if (k < 0.75) ax = Math.sign(ax || (Math.random() - 0.5)) * (this.halfW + 0.3 + Math.random() * 0.9); // geniş
+      else forceNet = true;                                                                     // file
+    }
+    const tx = r * ax;
+    const tz = -sgn * (forceNet ? 2.5 : depth);
 
     let h, spinAcc;
     if (lob) { h = 8.5 + power * 3; spinAcc = 1.5; spin = 'top'; }
@@ -409,8 +449,8 @@ export class TennisGame {
     else { h = 15 + power * 17; spinAcc = 0; }
 
     const clearance = lob ? NET_H + 2.5 : NET_H + 0.18 + (1 - power) * 0.3;
-    const allowNet = quality < 0.25 && Math.random() < 0.45;
-    const v = this.solveShot(b, tx, tz, h, G + spinAcc, clearance, allowNet);
+    if (forceNet) { h *= 1.3; }
+    const v = this.solveShot(b, tx, tz, h, G + spinAcc, clearance, forceNet);
 
     Object.assign(b, { vx: v.vx, vy: v.vy, vz: v.vz, spin, spinAcc, netHit: false, bounces: 0, rolling: false });
 
