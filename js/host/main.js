@@ -3,6 +3,7 @@ import { unlockAudio, sfx } from '../core/audio.js';
 import { COLORS } from '../games/tennis/constants.js';
 import { TennisGame } from '../games/tennis/game.js';
 import { TennisRenderer } from '../games/tennis/render.js';
+import { createBowling, wireBowling, bowlingMessage } from './bowling.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -15,6 +16,9 @@ const state = {
   format: '3games',
   difficulty: 'normal',
   surface: 'hard',
+  sport: 'tennis',
+  frames: '5',
+  bcpu: 'none',
   // cid -> {cid, connId, name, color, hand, team, rtt, connected, joinedAt}
   members: new Map(),
   connToCid: new Map(),
@@ -124,10 +128,10 @@ function handleMsg(connId, msg) {
       send(mem, { t: 'welcome', name: mem.name, color: mem.color, team: mem.team, code: state.code });
       if (state.playing) {
         setPlayerHuman(mem, true);
-        send(mem, { t: 'phase', phase: 'game' });
+        send(mem, { t: 'phase', phase: 'game', sport: state.sport });
         sendGameStateTo(mem);
       } else {
-        send(mem, { t: 'phase', phase: 'lobby' });
+        send(mem, { t: 'phase', phase: 'lobby', sport: state.sport });
         sfx.blip(true);
       }
       renderLobby();
@@ -140,8 +144,14 @@ function handleMsg(connId, msg) {
       if (rtt >= 0 && rtt < 3000) m.rtt = m.rtt ? m.rtt * 0.7 + rtt * 0.3 : rtt;
       break;
     }
+    case 'aim': case 'hold': case 'arm': case 'bcancel': case 'throw': {
+      if (!m || !state.game || state.sport !== 'bowling' || !state.playing) return;
+      const p = state.game.players.find((q) => q.cid === m.cid);
+      if (p) bowlingMessage(state.game, p.idx, msg);
+      break;
+    }
     case 'swing': {
-      if (!m || !state.game) return;
+      if (!m || !state.game || state.sport !== 'tennis') return;
       const p = state.game.players.find((q) => q.cid === m.cid);
       if (!p) return;
       const age = Math.min(0.35, (m.rtt || 30) / 2000);
@@ -153,7 +163,7 @@ function handleMsg(connId, msg) {
       break;
     }
     case 'rematch': {
-      if (state.game && state.game.phase === 'match_over') startMatch();
+      if (state.game && (state.game.phase === 'match_over' || state.game.phase === 'over')) startMatch();
       break;
     }
   }
@@ -196,6 +206,26 @@ seg('#modeSeg', 'mode');
 seg('#formatSeg', 'format');
 seg('#diffSeg', 'difficulty');
 seg('#surfaceSeg', 'surface');
+seg('#framesSeg', 'frames');
+seg('#bcpuSeg', 'bcpu');
+
+function applySport() {
+  document.querySelectorAll('[data-sport]').forEach((el) => el.classList.toggle('hidden', el.dataset.sport !== state.sport));
+  document.querySelectorAll('#sportSeg button').forEach((b) => b.classList.toggle('on', b.dataset.v === state.sport));
+  $('#startBtn').textContent = state.sport === 'bowling' ? '▶ Oyunu başlat' : '▶ Maçı başlat';
+  try { sessionStorage.setItem('salla.sport', state.sport); } catch (e) { /* yok say */ }
+}
+$('#sportSeg').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b || state.playing) return;
+  state.sport = b.dataset.v;
+  sfx.blip(true);
+  applySport();
+  renderLobby();
+  for (const m of state.members.values()) send(m, { t: 'phase', phase: 'lobby', sport: state.sport });
+});
+try { const sp = sessionStorage.getItem('salla.sport'); if (sp === 'bowling' || sp === 'tennis') state.sport = sp; } catch (e) { /* yok say */ }
+applySport();
 
 function perTeam() { return state.mode === '2v2' || state.mode === 'training' ? 2 : 1; }
 
@@ -205,6 +235,7 @@ function roster() {
   const ms = [...state.members.values()].filter((m) => m.connected).sort((a, b) => a.joinedAt - b.joinedAt);
   const teams = [[], []];
   const bench = [];
+  if (state.sport === 'bowling') return { teams: [ms.slice(0, 4), []], bench: ms.slice(4) };
   if (state.mode === 'training') {
     // Antrenmanda herkes aynı tarafta, karşıda top makinesi
     return { teams: [ms.slice(0, 2), []], bench: ms.slice(2) };
@@ -228,8 +259,24 @@ function slotHtml(m, i, team) {
 function renderLobby(soft = false) {
   if (state.playing) return;
   const { teams, bench } = roster();
+  const bowling = state.sport === 'bowling';
+  $('#team0h').textContent = bowling ? 'Oyuncular · sırayla atar (en fazla 4)' : 'Takım A · yakın taraf';
+  $('#team1h').textContent = bowling ? 'Bilgisayar rakip' : 'Takım B · uzak taraf';
   for (const t of [0, 1]) {
     const html = [];
+    if (bowling) {
+      if (t === 0) {
+        teams[0].forEach((m, i) => html.push(slotHtml(m, i, 0).replace(' · takım değiştirmek için dokun', '')));
+        if (!teams[0].length) html.push(`<div class="slot cpu"><div class="av" style="background:#334155">📱</div><div class="nm">Telefon bekleniyor<small>QR kodu okutup katıl</small></div></div>`);
+      } else {
+        const lv = { none: null, easy: 'Kolay', normal: 'Orta', hard: 'Zor' }[state.bcpu];
+        html.push(lv
+          ? `<div class="slot cpu"><div class="av" style="background:#334155">🤖</div><div class="nm">Robo Ece<small>CPU · ${lv}</small></div></div>`
+          : `<div class="slot cpu"><div class="av" style="background:#334155">—</div><div class="nm">CPU yok<small>Yukarıdan bilgisayar rakip ekleyebilirsin</small></div></div>`);
+      }
+      $('#team' + t).innerHTML = `<div style="display:flex;flex-direction:column;gap:10px">${html.join('')}</div>`;
+      continue;
+    }
     if (state.mode === 'training') {
       if (t === 0) for (let i = 0; i < Math.max(1, teams[0].length); i++) html.push(slotHtml(teams[0][i], i, 0));
       else html.push(`<div class="slot cpu"><div class="av" style="background:#334155">🎯</div><div class="nm">Top Makinesi<small>Sana sürekli top atar · zamanlamanı ms olarak gösterir</small></div></div>`);
@@ -240,7 +287,7 @@ function renderLobby(soft = false) {
     $('#team' + t).innerHTML = `<div style="display:flex;flex-direction:column;gap:10px">${html.join('')}</div>`;
   }
   $('#benchWrap').innerHTML = bench.length
-    ? `Yedekte bekleyenler: ${bench.map((m) => esc(m.name)).join(', ')} — 2v2 moduna geçerek oyuna alabilirsin.`
+    ? `Yedekte bekleyenler: ${bench.map((m) => esc(m.name)).join(', ')}${state.sport === 'bowling' ? ' — bowlingde en fazla 4 kişi oynar.' : ' — 2v2 moduna geçerek oyuna alabilirsin.'}`
     : '';
   if (!soft) broadcastLobby();
 }
@@ -248,13 +295,13 @@ function renderLobby(soft = false) {
 function broadcastLobby() {
   const { teams } = roster();
   for (const m of state.members.values()) {
-    send(m, { t: 'lobby', mode: state.mode, team: m.team, players: teams.flat().map((x) => ({ name: x.name, color: x.color, team: x.team })) });
+    send(m, { t: 'lobby', sport: state.sport, mode: state.mode, team: m.team, players: teams.flat().map((x) => ({ name: x.name, color: x.color, team: x.team })) });
   }
 }
 
 document.addEventListener('click', (e) => {
   const s = e.target.closest('.slot.human');
-  if (!s || state.playing) return;
+  if (!s || state.playing || state.sport === 'bowling') return;
   const m = state.members.get(s.dataset.cid);
   if (!m) return;
   m.team = 1 - m.team;
@@ -284,8 +331,51 @@ async function keepAwake() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.playing) keepAwake(); });
 
+function prepCanvas() {
+  $('#lobby').classList.add('hidden');
+  $('#game').classList.remove('hidden');
+  $('#overlay').classList.add('hidden');
+  const old = $('#canvas');
+  const cv = document.createElement('canvas');
+  cv.id = 'canvas';
+  old.replaceWith(cv);
+  return cv;
+}
+
+function startBowling() {
+  const { teams } = roster();
+  const players = teams[0].map((m) => ({ name: m.name, color: m.color, hand: m.hand, human: true, cid: m.cid }));
+  const used = new Set(players.map((p) => p.color));
+  if (state.bcpu !== 'none' || !players.length) {
+    const col = COLORS.find((c) => !used.has(c.hex)) || COLORS[0];
+    players.push({ name: 'Robo Ece', color: col.hex, hand: 'R', human: false, cid: null });
+  }
+  if (state.renderer) state.renderer.dispose();
+  const cv = prepCanvas();
+  $('#scoreboard').classList.add('hidden');
+  const { game, renderer } = createBowling(cv, { players, frames: +state.frames, difficulty: state.bcpu === 'none' ? 'normal' : state.bcpu });
+  state.game = game;
+  state.renderer = renderer;
+  state.playing = true;
+  const alive = () => state.playing && state.game === game;
+  wireBowling(game, {
+    send, memberOf, showCall, showPrompt, alive,
+    rematch: () => startMatch(),
+    backToLobby: () => backToLobby(),
+  });
+  keepAwake();
+  for (const m of state.members.values()) {
+    send(m, { t: 'phase', phase: game.players.some((p) => p.cid === m.cid) ? 'game' : 'spectate', sport: 'bowling' });
+  }
+  renderChips();
+  sfx.whistle();
+}
+
 function startMatch() {
   unlockAudio();
+  if (state.sport === 'bowling') return startBowling();
+  $('#bowlHud').classList.add('hidden');
+  $('#scoreboard').classList.remove('hidden');
   const { teams } = roster();
   const n = perTeam();
   const used = new Set(teams.flat().map((m) => m.color));
@@ -329,7 +419,7 @@ function startMatch() {
   keepAwake();
 
   for (const m of state.members.values()) {
-    send(m, { t: 'phase', phase: game.players.some((p) => p.cid === m.cid) ? 'game' : 'spectate' });
+    send(m, { t: 'phase', phase: game.players.some((p) => p.cid === m.cid) ? 'game' : 'spectate', sport: 'tennis' });
   }
   renderScore();
   renderChips();
@@ -342,6 +432,10 @@ function setPlayerHuman(m, on) {
   const p = g.players.find((q) => q.cid === m.cid);
   if (!p) return;
   p.human = on;
+  if (state.sport === 'bowling') {
+    if (!on && g.current === p && (g.phase === 'aim' || g.phase === 'windup')) { g.phase = 'aim'; g.phaseT = 0; g.planCpu(); }
+    return;
+  }
   p.speed = on ? 7.2 : 5.2 + g.skill * 2.2;
 }
 
@@ -435,7 +529,12 @@ function sendGameStateTo(m) {
   const g = state.game;
   if (!g) return;
   const p = g.players.find((q) => q.cid === m.cid);
-  if (!p) return send(m, { t: 'phase', phase: 'spectate' });
+  if (!p) return send(m, { t: 'phase', phase: 'spectate', sport: state.sport });
+  if (state.sport === 'bowling') {
+    const c = g.current;
+    if (g.phase === 'aim' || g.phase === 'windup') send(m, { t: 'bturn', you: c === p, name: c.name, frame: c.card.frame + 1, frames: g.frames, roll: c.card.rollIndex, fresh: c.card.freshRack(), standing: g.standing, pos: p.pos, ang: p.ang });
+    return;
+  }
   if (g.phase === 'serve_ready' || g.phase === 'toss') send(m, { t: 'serve', you: g.server === p, server: g.server.name });
 }
 
@@ -540,12 +639,15 @@ function backToLobby() {
   state.playing = false;
   state.paused = false;
   state.game = null;
+  sfx.rumble(0);
+  $('#bowlHud').classList.add('hidden');
+  $('#scoreboard').classList.remove('hidden');
   if (state.renderer) { state.renderer.dispose(); state.renderer = null; }
   $('#game').classList.add('hidden');
   $('#lobby').classList.remove('hidden');
   $('#overlay').classList.add('hidden');
   for (const [cid, m] of state.members) if (!m.connected) state.members.delete(cid);
-  for (const m of state.members.values()) send(m, { t: 'phase', phase: 'lobby' });
+  for (const m of state.members.values()) send(m, { t: 'phase', phase: 'lobby', sport: state.sport });
   renderLobby();
 }
 
@@ -567,6 +669,11 @@ requestAnimationFrame(frame);
 window.addEventListener('keydown', (e) => {
   const g = state.game;
   if (!g) return;
+  if (state.sport === 'bowling') {
+    if (e.code === 'Space' && g.current.human) { e.preventDefault(); g.throwBall(g.current.idx, { power: e.shiftKey ? 0.9 : 0.6, spin: e.altKey ? -0.5 : 0.5, dir: 0 }); }
+    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') g.aim(g.current.idx, { pos: g.current.pos + (e.code === 'ArrowLeft' ? -0.1 : 0.1) });
+    return;
+  }
   let idx = -1;
   if (e.code === 'Space') idx = 0;
   else if (/^Digit[1-4]$/.test(e.code)) idx = +e.code.slice(5) - 1;

@@ -2,6 +2,7 @@
 let ctx = null;
 let master = null;
 let noiseBuf = null;
+let rumbleNode = null;
 
 export function unlockAudio() {
   if (!ctx) {
@@ -96,6 +97,42 @@ export const sfx = {
   blip(up = true) {
     if (!ok()) return;
     tone(up ? 660 : 440, 0.08, { type: 'square', gain: 0.08, endFreq: up ? 990 : 330 });
+  },
+  /** Bowling: topun pistte yuvarlanma uğultusu (0 = sessiz). Sürekli çağrılabilir. */
+  rumble(level = 0) {
+    if (!ok()) return;
+    if (!rumbleNode) {
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuf; src.loop = true;
+      const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 160; f.Q.value = 2;
+      const g = ctx.createGain(); g.gain.value = 0;
+      src.connect(f); f.connect(g); g.connect(master);
+      src.start();
+      rumbleNode = { g, f };
+    }
+    rumbleNode.g.gain.setTargetAtTime(Math.min(0.9, level), ctx.currentTime, 0.05);
+    rumbleNode.f.frequency.setTargetAtTime(110 + level * 120, ctx.currentTime, 0.1);
+  },
+  /** Lobut çarpışması: tahta "tok" sesi + çatırtı */
+  pin(v = 0.5) {
+    if (!ok()) return;
+    const f = 600 + Math.random() * 500;
+    tone(f, 0.08 + v * 0.05, { type: 'triangle', gain: 0.06 + v * 0.22, endFreq: f * 0.7 });
+    noise(0.05 + v * 0.06, { freq: 1800 + Math.random() * 1600, q: 1.5, gain: 0.05 + v * 0.25 });
+  },
+  crash(v = 1) {
+    if (!ok()) return;
+    noise(0.5 + v * 0.4, { type: 'bandpass', freq: 1400, q: 0.6, gain: 0.35 * v, attack: 0.005 });
+    for (let i = 0; i < 10 * v; i++) {
+      const at = Math.random() * 0.45;
+      const f = 500 + Math.random() * 700;
+      tone(f, 0.1, { type: 'triangle', gain: 0.08 + Math.random() * 0.12, endFreq: f * 0.7, at });
+    }
+  },
+  thud() {
+    if (!ok()) return;
+    tone(90, 0.18, { gain: 0.5, endFreq: 50 });
+    noise(0.08, { type: 'lowpass', freq: 400, gain: 0.3 });
   },
   fanfare() {
     if (!ok()) return;

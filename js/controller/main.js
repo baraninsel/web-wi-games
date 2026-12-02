@@ -1,5 +1,6 @@
 import { createClient } from '../net/transport.js';
 import { SwingDetector, requestMotionPermission } from './swing.js';
+import { BowlSwing } from './bowl.js';
 import { unlockAudio, sfx } from '../core/audio.js';
 import { COLORS } from '../games/tennis/constants.js';
 
@@ -23,6 +24,8 @@ let client = null;
 let me = { name: '', color };
 let phase = 'connecting';
 let lob = false;
+let sport = 'tennis';
+let myTurn = false;
 let cueTimer = null;
 
 const vibrate = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) { /* yok say */ } };
@@ -95,7 +98,7 @@ if (params.get('go') && params.get('room') && savedName) {
 
 const detector = new SwingDetector({
   onSwing(s) {
-    if (!client) return;
+    if (!client || sport !== 'tennis') return;
     const msg = { t: 'swing', power: +s.power.toFixed(3), spin: s.spin, lob };
     client.send(msg);
     const pw = Math.round(s.power * 100);
@@ -109,7 +112,7 @@ const detector = new SwingDetector({
 const sens = store.get('sens', 0.5);
 $('#sens').value = sens;
 detector.setSensitivity(sens);
-$('#sens').addEventListener('input', (e) => { detector.setSensitivity(+e.target.value); store.set('sens', +e.target.value); });
+$('#sens').addEventListener('input', (e) => { detector.setSensitivity(+e.target.value); bowl.setSensitivity(+e.target.value); store.set('sens', +e.target.value); });
 
 function start(code, granted) {
   $('#joinView')?.classList.add('hidden');
@@ -117,7 +120,7 @@ function start(code, granted) {
   $('#meName').textContent = me.name;
   paintMe();
   setPad('Bağlanıyor…', `Oda ${code}`);
-  if (granted) detector.enable();
+  if (granted) { detector.enable(); bowl.enable(); }
   else $('#lastSwing').textContent = 'Hareket izni yok — sayfayı yenileyip izin ver';
 
   setTimeout(() => {
@@ -193,12 +196,19 @@ function onMsg(msg) {
       break;
     case 'phase':
       phase = msg.phase;
-      if (phase === 'lobby') setPad('Lobidesin ✅', 'Herkes katılınca iPad\'den ya da buradan maçı başlat. Telefonu raket sapı gibi tut.');
+      if (msg.sport) sport = msg.sport;
+      setSportView(phase === 'game' && sport === 'bowling');
+      if (phase === 'lobby') setPad('Lobidesin ✅', sport === 'bowling' ? 'Herkes katılınca oyunu başlat. Telefonu top gibi kavra.' : 'Herkes katılınca iPad\'den ya da buradan maçı başlat. Telefonu raket sapı gibi tut.');
       else if (phase === 'game') setPad('Maç başlıyor!', 'Hazır ol…');
       else if (phase === 'spectate') setPad('İzleyicisin', 'Bu maçta yer yok, sonraki maçı bekle.');
       showButtons();
       break;
     case 'lobby': {
+      if (msg.sport) sport = msg.sport;
+      if (msg.sport === 'bowling') {
+        $('#padSub').textContent = `🎳 Bowling · ${msg.players.length} oyuncu: ${msg.players.map((p) => p.name).join(', ')}. iPad'den ya da buradan oyunu başlat.`;
+        break;
+      }
       const mates = msg.players.filter((p) => p.team === msg.team).map((p) => p.name).join(' & ');
       $('#padSub').textContent = `${msg.mode === '2v2' ? 'Çiftler' : 'Tekler'} · Takım ${msg.team === 0 ? 'A' : 'B'}: ${mates}. iPad'den ya da buradan maçı başlat.`;
       break;
@@ -246,8 +256,19 @@ function onMsg(msg) {
       setPad(msg.won ? 'Sayı senin! 🎉' : 'Sayı rakibin', `${msg.text} ${msg.call}`);
       vibrate(msg.won ? [30, 60, 30] : 120);
       break;
+    case 'bturn': onBowlTurn(msg); break;
+    case 'bthrow':
+      $('#bSub').textContent = `${msg.kmh} km/s · ${Math.abs(msg.spin) > 0.08 ? (msg.spin > 0 ? 'sola falso ↶' : 'sağa falso ↷') : 'düz'}`;
+      break;
+    case 'bres':
+      $('#bBig').textContent = msg.kind === 'count' ? `${msg.knocked} lobut` : msg.call;
+      $('#bSub').textContent = `Skorun: ${msg.score}`;
+      if (msg.kind === 'strike') vibrate([40, 60, 40, 60, 120]);
+      else if (msg.kind === 'spare') vibrate([40, 60, 80]);
+      break;
     case 'over':
       phase = 'over';
+      setSportView(false);
       clearCue();
       setPad(msg.won ? 'KAZANDIN! 🏆' : 'Maç bitti', msg.won ? 'Harika maçtı!' : `${msg.winner} kazandı. Rövanş?`);
       vibrate(msg.won ? [50, 80, 50, 80, 120] : 200);
@@ -255,6 +276,108 @@ function onMsg(msg) {
       break;
   }
 }
+
+/* ---------------------------------------------------------- bowling */
+
+const bowl = new BowlSwing({
+  onArm(a) { if (client && myTurn) client.send({ t: 'arm', a }); },
+  onThrow(r) {
+    if (!client || !myTurn) return;
+    myTurn = false;
+    client.send({ t: 'throw', power: r.power, spin: r.spin, dir: r.dir });
+    setHoldEnabled(false);
+    $('#bBig').textContent = 'Atıldı! 🎳';
+    $('#bSub').textContent = `Güç %${Math.round(r.power * 100)}`;
+    $('#lastSwing').textContent = r.raw ? `ω ${r.raw.ws} · bilek ${r.raw.wr} · yan ${r.raw.wl}` : '';
+    vibrate(30);
+  },
+  onFail(why) {
+    if (!client) return;
+    client.send({ t: 'bcancel' });
+    $('#bBig').textContent = 'Tekrar dene';
+    $('#bSub').textContent = { slow: 'Atış algılanmadı: kolunu daha hızlı salla.', backswing: 'Geriye sallarken bıraktın. İleri sallarken bırak.', nodata: 'Hareket sensörü verisi yok. Sayfayı yenileyip izin ver.' }[why] || '';
+    vibrate(120);
+  },
+});
+bowl.setSensitivity(sens);
+
+function setSportView(bowling) {
+  $('#bowlPad').classList.toggle('hidden', !bowling);
+  $('#pad').classList.toggle('hidden', bowling);
+  document.querySelector('.ctl-bottom').classList.toggle('hidden', bowling);
+}
+
+const aimState = { pos: 0, ang: 0 };
+function setHoldEnabled(on) { $('#holdZone').classList.toggle('off', !on); $('#aimBox').style.opacity = on ? 1 : 0.4; }
+
+function onBowlTurn(msg) {
+  setSportView(true);
+  myTurn = !!msg.you;
+  const roll = msg.fresh ? 'ilk atış' : 'yedek atış';
+  if (myTurn) {
+    $('#bBig').textContent = 'Sıra sende! 🎳';
+    $('#bSub').textContent = `${msg.frame}/${msg.frames}. frame · ${roll}`;
+    aimState.pos = msg.pos || 0; aimState.ang = msg.ang || 0;
+    paintSlider('#posSl', aimState.pos); paintSlider('#angSl', aimState.ang);
+    vibrate([30, 40, 30]);
+  } else {
+    $('#bBig').textContent = `Sıra ${msg.name}'de`;
+    $('#bSub').textContent = `${msg.frame}/${msg.frames}. frame · ${roll}`;
+  }
+  setHoldEnabled(myTurn);
+}
+
+function paintSlider(sel, v) {
+  $(sel + ' .knob').style.left = `${8 + (v + 1) / 2 * 84}%`;
+}
+
+let aimSentAt = 0, aimTimer = null;
+function sendAim() {
+  const now = performance.now();
+  clearTimeout(aimTimer);
+  if (now - aimSentAt < 50) { aimTimer = setTimeout(sendAim, 50); return; }
+  aimSentAt = now;
+  client && client.send({ t: 'aim', pos: +aimState.pos.toFixed(3), ang: +aimState.ang.toFixed(3) });
+}
+
+for (const [sel, key] of [['#posSl', 'pos'], ['#angSl', 'ang']]) {
+  const el = $(sel);
+  const set = (e) => {
+    const r = el.getBoundingClientRect();
+    const v = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width - 0.08) / 0.84 * 2 - 1));
+    aimState[key] = Math.abs(v) < 0.05 ? 0 : v;
+    paintSlider(sel, aimState[key]);
+    sendAim();
+  };
+  el.addEventListener('pointerdown', (e) => { if (!myTurn) return; e.preventDefault(); el.setPointerCapture(e.pointerId); set(e); el._drag = true; });
+  el.addEventListener('pointermove', (e) => { if (el._drag) set(e); });
+  el.addEventListener('pointerup', () => { el._drag = false; });
+  el.addEventListener('pointercancel', () => { el._drag = false; });
+}
+paintSlider('#posSl', 0); paintSlider('#angSl', 0);
+
+const hz = $('#holdZone');
+let holding = false;
+hz.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  if (!myTurn || holding) return;
+  try { hz.setPointerCapture(e.pointerId); } catch (err) { /* yok say */ }
+  holding = true;
+  hz.classList.add('on');
+  bowl.start();
+  client && client.send({ t: 'hold', on: true });
+  vibrate(15);
+});
+const holdEnd = () => {
+  if (!holding) return;
+  holding = false;
+  hz.classList.remove('on');
+  client && client.send({ t: 'hold', on: false });
+  bowl.release();
+};
+hz.addEventListener('pointerup', holdEnd);
+hz.addEventListener('pointercancel', holdEnd);
+hz.addEventListener('contextmenu', (e) => e.preventDefault());
 
 function clearCue() {
   clearTimeout(cueTimer);
@@ -266,7 +389,7 @@ function clearCue() {
 $('#startBtn').addEventListener('click', () => client && client.send({ t: 'start' }));
 $('#rematchBtn').addEventListener('click', () => { phase = 'game'; showButtons(); client && client.send({ t: 'rematch' }); });
 $('#settingsBtn').addEventListener('click', () => $('#settings').classList.toggle('hidden'));
-$('#testSwing').addEventListener('click', () => detector.fake(0.7, 'top'));
+$('#testSwing').addEventListener('click', () => { if (sport === 'bowling') { if (myTurn) bowl.fake(0.65, 0.45, 0); } else detector.fake(0.7, 'top'); });
 $('#leaveBtn').addEventListener('click', () => { client && client.close(); location.href = 'play.html'; });
 
 const lobBtn = $('#lobBtn');

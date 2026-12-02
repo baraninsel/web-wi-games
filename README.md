@@ -1,8 +1,12 @@
-# Salla Spor 🎾
+# Salla Spor 🎾🎳
 
 Telefonunu rakete çeviren, tarayıcıda çalışan çok oyunculu spor oyunu. Oyun iPad, bilgisayar ya da TV ekranında açılır. Herkes kendi telefonuyla QR kodu okutup katılır. Telefonun jiroskop ve ivmeölçeri sallama hareketini algılar.
 
-Şu an **tenis** var: **1v1** ve **2v2 (çiftler)**. Eksik oyuncuların yerine CPU girer. Masa tenisi ve boks ileride eklenecek; kod buna göre modüler kuruldu.
+Şu an iki oyun var:
+- **Tenis:** 1v1 ve 2v2 (çiftler). Eksik oyuncuların yerine CPU girer.
+- **Bowling:** 1–4 kişi sırayla atar, isteğe bağlı CPU rakip. Gerçekçi pist ve lobut fiziği, bilek çevirerek falso.
+
+Golf sırada; kod her oyun `js/games/<oyun>/` altında olacak şekilde modüler kuruldu.
 
 ## Nasıl oynanır
 
@@ -21,6 +25,26 @@ Telefonunu rakete çeviren, tarayıcıda çalışan çok oyunculu spor oyunu. Oy
 
 Kurallar gerçek tenisle aynı: 15-30-40, deuce/avantaj, servis kutusu, 2. servis, çift hata, let, tie-break (6-6'da).
 
+### Bowling
+
+| Hareket | Sonuç |
+|---|---|
+| Kaydırıcılar | Duruş yeri ve atış yönü (ekranda ok gösterir) |
+| **TUT** alanına basılı tut, kolu geri sal, ileri sallarken bırak | Atış |
+| Hızlı / yavaş salla | Hızlı top az kıvrılır, yavaş top çok kıvrılır |
+| Bırakırken bileği saat yönünün tersine / saat yönüne çevir | Sola / sağa falso (kanca) |
+| Kolu yana savur | Top o yöne sapar |
+
+- **Pist fiziği:** Pistin ilk 12 metresi yağlıdır, top kayar. Kuru bölümde falso tutar, top kıvrılır, sonra yuvarlanmaya geçer.
+  - Topun alt noktasının kayma hızı sürtünmeyle sıfırlanır; kanca bundan kendiliğinden çıkar.
+  - Ortası yağlı, kenarları daha kuru "ev deseni" kullanılır.
+- **Lobutlar:** cannon-es ile gerçek çarpışma (kickback duvarları, çukur, perde dahil). Cepten kancayla giren top çoğunlukla strike yapar, tam kafadan düz top sık sık split bırakır.
+- **Telefon analizi** (`js/controller/bowl.js`) telefonun elde nasıl tutulduğundan bağımsız çalışır:
+  - Sallama ekseni jiroskoptan, omuz yönü ivmeden bulunur.
+  - Bilek çevirme falsoya, kolun hızı topun hızına, yana savurma yöne çevrilir.
+  - İvme işaretini ters veren tarayıcılar ekrana bakarken tutuşla kendiliğinden düzeltilir.
+- Kurallar: strike/spare bonusları, 10. frame'de ekstra atış, split tespiti. 3, 5 ya da 10 frame seçilebilir.
+
 ## Teknik
 
 - **Sunucu yok, tamamen statik site.** Sadece HTML, CSS ve JS; derleme adımı yok. GitHub Pages, Netlify ya da Cloudflare Pages gibi herhangi bir HTTPS statik hostingte çalışır.
@@ -34,7 +58,7 @@ Kurallar gerçek tenisle aynı: 15-30-40, deuce/avantaj, servis kutusu, 2. servi
   - iPad her saniye ping ölçer ve vuruş zamanını bu gecikmeye göre düzeltir.
   - Geç ulaşan vuruşlar "geri sarılır": top, sallamanın gerçekte yapıldığı andaki konumundan vurulur ve bugüne kadar yeniden simüle edilir.
 - **3D:** Three.js. Karakterler, kort ve tribünler kodla üretilir; harici model ya da resim dosyası yok. Sesler WebAudio ile kodla üretilir.
-- Kütüphaneler `js/vendor/` içinde (three r160, peerjs 1.5.4, mqtt.js 5.10, qrcode-generator), CDN'e bağımlılık yok.
+- Kütüphaneler `js/vendor/` içinde (three r160 + Reflector, cannon-es 0.20, peerjs 1.5.4, mqtt.js 5.10, qrcode-generator), CDN'e bağımlılık yok.
 
 ```
 index.html            giriş sayfası
@@ -44,6 +68,8 @@ js/net/transport.js   PeerJS (WebRTC) + yerel test ağı
 js/controller/        sallama algılama + kumanda arayüzü
 js/host/main.js       lobi, maç yönetimi, skor tablosu
 js/games/tennis/      tenis: fizik, kurallar, CPU, 3D sahne, karakterler
+js/games/bowling/     bowling: pist fiziği, lobut çarpışmaları, skor, CPU, 3D salon
+js/host/bowling.js    bowling için iPad tarafı (skor kartı, sesler, mesajlar)
 js/core/audio.js      prosedürel sesler
 tests/                motor testleri (node --test)
 ```
@@ -58,7 +84,7 @@ npm test           # skor ve motor testleri
 - **Telefonsuz test:**
   - `host.html?local=1` ile aynı tarayıcıda başka sekmelerde `play.html?local=1&room=KOD` açılabilir (BroadcastChannel).
   - Kumandadaki ⚙️ → *Test vuruşu* düğmesi sensör olmadan vurur.
-  - iPad ekranında `1`–`4` tuşları ve boşluk tuşu da oyuncu adına vurur.
+  - iPad ekranında `1`–`4` tuşları ve boşluk tuşu da oyuncu adına vurur. Bowlingde boşluk atar (Shift güçlü, Alt ters falso), ← → yer değiştirir.
 - **Telefonla yerel test:** Sensörler HTTPS istediği için en kolayı siteyi yayınlamak. Yerelde denemek için `npx serve` ve bir HTTPS tüneli (ör. `cloudflared tunnel --url http://localhost:8080`) kullanılabilir.
 
 ## Yayınlama

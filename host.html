@@ -28,15 +28,15 @@
     <div class="lobby-main">
       <div class="lobby-head">
         <h1 class="logo">Salla<b>Spor</b></h1>
-        <div class="sports">
-          <span class="chip on">🎾 Tenis</span>
-          <span class="chip soon">🏓 Masa tenisi · yakında</span>
-          <span class="chip soon">🥊 Boks · yakında</span>
+        <div class="sports" id="sportSeg">
+          <button class="chip on" data-v="tennis">🎾 Tenis</button>
+          <button class="chip" data-v="bowling">🎳 Bowling</button>
+          <span class="chip soon">⛳ Golf · yakında</span>
         </div>
       </div>
 
       <div class="card opts">
-        <div class="opt-row">
+        <div class="opt-row" data-sport="tennis">
           <label>Mod</label>
           <div class="seg" id="modeSeg">
             <button data-v="1v1" class="on">1 vs 1</button>
@@ -44,7 +44,7 @@
             <button data-v="training">🎯 Antrenman</button>
           </div>
         </div>
-        <div class="opt-row">
+        <div class="opt-row" data-sport="tennis">
           <label>Kort</label>
           <div class="seg" id="surfaceSeg">
             <button data-v="hard" class="on">🔵 Sert</button>
@@ -52,7 +52,7 @@
             <button data-v="clay">🟠 Toprak</button>
           </div>
         </div>
-        <div class="opt-row">
+        <div class="opt-row" data-sport="tennis">
           <label>Maç uzunluğu</label>
           <div class="seg" id="formatSeg">
             <button data-v="1game">1 oyun</button>
@@ -60,7 +60,24 @@
             <button data-v="set">1 set</button>
           </div>
         </div>
-        <div class="opt-row">
+        <div class="opt-row" data-sport="bowling">
+          <label>Oyun uzunluğu</label>
+          <div class="seg" id="framesSeg">
+            <button data-v="3">3 frame</button>
+            <button data-v="5" class="on">5 frame</button>
+            <button data-v="10">10 frame (tam oyun)</button>
+          </div>
+        </div>
+        <div class="opt-row" data-sport="bowling">
+          <label>CPU rakip</label>
+          <div class="seg" id="bcpuSeg">
+            <button data-v="none" class="on">Yok</button>
+            <button data-v="easy">Kolay</button>
+            <button data-v="normal">Orta</button>
+            <button data-v="hard">Zor</button>
+          </div>
+        </div>
+        <div class="opt-row" data-sport="tennis">
           <label>CPU seviyesi</label>
           <div class="seg" id="diffSeg">
             <button data-v="easy">Kolay</button>
@@ -71,22 +88,29 @@
       </div>
 
       <div class="teams">
-        <div class="card team"><h3>Takım A · yakın taraf</h3><div id="team0"></div></div>
-        <div class="card team"><h3>Takım B · uzak taraf</h3><div id="team1"></div></div>
+        <div class="card team"><h3 id="team0h">Takım A · yakın taraf</h3><div id="team0"></div></div>
+        <div class="card team"><h3 id="team1h">Takım B · uzak taraf</h3><div id="team1"></div></div>
       </div>
       <div class="hint" id="benchWrap"></div>
 
-      <div class="card howto">
+      <div class="card howto" data-sport="tennis">
         <div><b>📱 Raketi tut</b>Telefonu raket sapı gibi sıkıca kavra. Karakterin topa kendisi koşar.</div>
         <div><b>⏱️ Zamanlama</b>Top karakterine geldiğinde bir kez salla. Erken vurursan top çapraza, geç vurursan diğer tarafa gider. Her topa tek hakkın var: rastgele sallarsan ıskalarsın.</div>
         <div><b>💪 Güç ve falso</b>Hızlı sallarsan top hızlı gider. Aşağıdan yukarı sallarsan topspin, yukarıdan aşağı sallarsan slice olur. LOP düğmesine basılı tutarsan top yüksek gider.</div>
         <div><b>🎾 Servis</b>Bir kez salla, top havaya atılır. Top tepedeyken tekrar salla: tam zamanında vurursan servis çok hızlı gider.</div>
       </div>
 
+      <div class="card howto" data-sport="bowling">
+        <div><b>🎯 Nişan al</b>Sıra sana gelince telefondaki kaydırıcılarla duracağın yeri ve atış yönünü seç. Ekrandaki ok yönü gösterir.</div>
+        <div><b>🎳 At</b>Telefonu top gibi kavra, TUT alanına başparmağınla basılı tut. Kolunu geriye sal, ileri sallarken parmağını kaldır: top o an bırakılır.</div>
+        <div><b>🌀 Falso</b>Bırakırken bileğini çevir: saat yönünün tersine çevirirsen top sola, saat yönüne çevirirsen sağa kıvrılır. Falso pistin sonundaki kuru bölümde tutar.</div>
+        <div><b>⚡ Hız</b>Hızlı sallarsan top hızlı gider ve daha az kıvrılır. Kolunu yana savurursan top da o yöne sapar.</div>
+      </div>
+
       <div class="start-row">
         <button class="btn primary big" id="startBtn">▶ Maçı başlat</button>
         <button class="btn" id="fsBtn">⛶ Tam ekran</button>
-        <span class="hint">Oyuncuya dokunarak takımını değiştirebilirsin. Boş yerleri CPU doldurur.</span>
+        <span class="hint" data-sport="tennis">Oyuncuya dokunarak takımını değiştirebilirsin. Boş yerleri CPU doldurur.</span>
       </div>
     </div>
   </section>
@@ -100,6 +124,11 @@
       <div class="speed" id="speed">Servis hızı: <span>0</span> km/s</div>
       <div class="prompt hidden" id="prompt"></div>
       <div class="intro-vs" id="introVs"></div>
+      <div class="bowl-hud hidden" id="bowlHud">
+        <div class="sheet" id="sheet"></div>
+        <div class="pinmap" id="pinmap"></div>
+        <div class="bturn" id="bturn"></div>
+      </div>
       <div class="top-right">
         <div class="pchips" id="pchips"></div>
         <button class="icon-btn" id="pauseBtn" title="Menü">☰</button>

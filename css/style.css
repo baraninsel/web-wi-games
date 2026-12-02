@@ -167,3 +167,53 @@ h1, h2, h3 { margin: 0; }
 .lobby-main, .teams > *, .join-card { min-width: 0; }
 @media (max-width: 1000px) { .opt-row > label { width: 100%; } .opts { gap: 10px; } }
 a.btn { text-decoration: none; color: inherit; }
+
+/* ------------------------------------------------ bowling (ekran) */
+.sports .chip { cursor: pointer; }
+.bowl-hud { position: absolute; inset: 0; pointer-events: none; }
+.sheet { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); max-width: calc(100% - 130px); overflow: hidden; }
+.sheet table { border-collapse: separate; border-spacing: 0; background: rgba(11,18,32,.86); border-radius: 12px; overflow: hidden; border: 1px solid rgba(255,255,255,.1); font-variant-numeric: tabular-nums; }
+.sheet th { font-size: 11px; color: var(--muted); font-weight: 700; padding: 3px 0; }
+.sheet td { border-left: 1px solid rgba(255,255,255,.08); border-top: 1px solid rgba(255,255,255,.08); padding: 0; min-width: 44px; text-align: center; }
+.sheet td.nm { text-align: left; padding: 4px 10px; font-weight: 800; white-space: nowrap; min-width: 0; max-width: 130px; overflow: hidden; text-overflow: ellipsis; border-left: 0; }
+.sheet td.nm i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+.sheet td.sum { font-weight: 900; font-size: 20px; padding: 0 10px; color: var(--accent); }
+.sheet .rolls { display: flex; justify-content: flex-end; height: 19px; }
+.sheet .rolls span { width: 17px; font-size: 13px; font-weight: 800; line-height: 19px; border-left: 1px solid rgba(255,255,255,.07); border-bottom: 1px solid rgba(255,255,255,.07); }
+.sheet .rolls span.mk { color: #fde047; }
+.sheet .tot { font-weight: 800; font-size: 15px; height: 22px; line-height: 22px; }
+.sheet tr.me td.nm { color: #fde047; }
+.sheet td.cur { background: rgba(253, 224, 71, .14); }
+@media (max-width: 900px) { .sheet td { min-width: 34px; } .sheet .rolls span { width: 14px; font-size: 11px; } .sheet td.nm { max-width: 80px; font-size: 13px; } }
+.pinmap { position: absolute; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); background: rgba(11,18,32,.8); padding: 10px 12px; border-radius: 14px; display: flex; flex-direction: column; gap: 5px; align-items: center; opacity: 0; transition: opacity .3s; }
+.pinmap.show { opacity: 1; }
+.pinmap div { display: flex; gap: 7px; }
+.pinmap i { width: 14px; height: 14px; border-radius: 50%; background: rgba(255,255,255,.13); border: 1px solid rgba(255,255,255,.2); }
+.pinmap i.up { background: #fff; box-shadow: 0 0 8px rgba(255,255,255,.7); }
+.bturn { position: absolute; left: 16px; top: 50%; transform: translate(-30px, -50%); background: rgba(11,18,32,.85); padding: 12px 18px; border-radius: 16px; display: flex; flex-direction: column; gap: 2px; opacity: 0; transition: opacity .3s, transform .3s; }
+.bturn.show { opacity: 1; transform: translate(0, -50%); }
+.bturn i { width: 14px; height: 14px; border-radius: 50%; }
+.bturn b { font-size: 24px; }
+.bturn span { color: var(--muted); font-weight: 700; }
+.podium { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.pod { background: rgba(255,255,255,.06); border-radius: 12px; padding: 10px 14px; text-align: left; font-weight: 800; font-size: 20px; display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: center; }
+.pod span { color: var(--accent); font-size: 26px; }
+.pod small { grid-column: 1 / -1; color: var(--muted); font-size: 13px; font-weight: 600; }
+
+/* ------------------------------------------------ bowling (telefon) */
+#bowlPad { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; }
+.bstate { padding: 14px 16px; text-align: center; }
+.bstate .big { font-size: 26px; font-weight: 900; }
+.bstate .sub { color: var(--muted); font-weight: 600; margin-top: 4px; }
+.aimrow { padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.aimrow > span { font-size: 13px; color: var(--muted); font-weight: 700; }
+.slider { position: relative; height: 46px; border-radius: 12px; background: rgba(0,0,0,.3); touch-action: none; overflow: hidden; }
+.slider .track { position: absolute; left: 8%; right: 8%; top: 50%; height: 4px; margin-top: -2px; background: rgba(255,255,255,.15); border-radius: 2px; }
+.slider .mid { position: absolute; left: 50%; top: 10px; bottom: 10px; width: 2px; margin-left: -1px; background: rgba(255,255,255,.2); }
+.slider .knob { position: absolute; top: 50%; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%; background: var(--accent); box-shadow: 0 4px 14px rgba(0,0,0,.4); display: grid; place-items: center; font-size: 18px; color: var(--accent-ink); font-weight: 900; }
+.holdzone { flex: 1; min-height: 190px; border-radius: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 6px; padding: 18px;
+  background: linear-gradient(160deg, rgba(198,244,50,.25), rgba(198,244,50,.08)); border: 2px solid rgba(198,244,50,.5); touch-action: none; -webkit-touch-callout: none; user-select: none; transition: transform .1s, background .2s; }
+.holdzone b { font-size: 38px; font-weight: 900; letter-spacing: .04em; }
+.holdzone small { color: var(--muted); font-weight: 600; font-size: 14px; line-height: 1.35; }
+.holdzone.on { background: linear-gradient(160deg, rgba(250,204,21,.55), rgba(250,204,21,.25)); border-color: #fde047; transform: scale(.985); }
+.holdzone.off { opacity: .35; }
