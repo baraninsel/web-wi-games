@@ -30,9 +30,13 @@ function startNetwork(code) {
   state.code = code;
   try { sessionStorage.setItem('salla.hostRoom', code); } catch (e) { /* yok say */ }
   net = createHost(code, {
-    onOpen() {
-      setNet('ok', isLocalMode() ? 'Yerel test modu' : 'Hazır — telefonlar bağlanabilir');
-      renderJoin();
+    onOpen() { renderJoin(); },
+    onStatus(st) {
+      if (st.local) return setNet('ok', 'Yerel test modu');
+      const p2p = { ok: 'doğrudan ✓', wait: 'doğrudan …', bad: 'doğrudan ✗', off: '' }[st.p2p];
+      const relay = st.relay > 0 ? `sunucu ✓ (${st.relay})` : 'sunucu …';
+      const ready = st.p2p === 'ok' || st.relay > 0;
+      setNet(ready ? 'ok' : 'bad', `${ready ? 'Hazır' : 'Bağlanıyor'} · ${[p2p, relay].filter(Boolean).join(' · ')}`);
     },
     onJoin() {},
     onMessage(connId, msg) { handleMsg(connId, msg); },
@@ -58,8 +62,6 @@ function startNetwork(code) {
         state.takenTries = (state.takenTries || 0) + 1;
         if (state.takenTries <= 3) setTimeout(() => startNetwork(code), 2500);
         else { state.takenTries = 0; startNetwork(randomRoomCode()); }
-      } else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') {
-        setNet('bad', 'Sinyal sunucusuna ulaşılamıyor — tekrar deneniyor');
       } else {
         console.warn('host error', e);
       }
@@ -113,7 +115,9 @@ function handleMsg(connId, msg) {
         state.members.set(id, mem);
       }
       if (mem.connId && mem.connId !== connId) state.connToCid.delete(mem.connId);
-      Object.assign(mem, { connId, name, hand: msg.hand === 'L' ? 'L' : 'R', connected: true });
+      Object.assign(mem, { connId, name, hand: msg.hand === 'L' ? 'L' : 'R', connected: true, kind: net.kind(connId) });
+      if (mem.lastKind && mem.lastKind !== mem.kind) mem.rtt = 0; // yol değişti: gecikmeyi yeniden ölç
+      mem.lastKind = mem.kind;
       mem.color = pickColor(msg.color, id);
       state.connToCid.set(connId, id);
       send(mem, { t: 'welcome', name: mem.name, color: mem.color, team: mem.team, code: state.code });
@@ -139,7 +143,7 @@ function handleMsg(connId, msg) {
       if (!m || !state.game) return;
       const p = state.game.players.find((q) => q.cid === m.cid);
       if (!p) return;
-      const age = Math.min(0.15, (m.rtt || 30) / 2000);
+      const age = Math.min(0.35, (m.rtt || 30) / 2000);
       state.game.swing(p.idx, { power: +msg.power || 0.6, spin: msg.spin, lob: !!msg.lob }, age);
       break;
     }
@@ -211,7 +215,7 @@ function slotHtml(m, i, team) {
   if (!m) {
     return `<div class="slot cpu"><div class="av" style="background:#334155">🤖</div><div class="nm">${CPU_NAMES[team * 2 + i]}<small>CPU · telefon bekleniyor</small></div></div>`;
   }
-  const ping = m.rtt ? `${Math.round(m.rtt / 2)} ms` : '…';
+  const ping = (m.rtt ? `${Math.round(m.rtt / 2)} ms` : '…') + (m.kind === 'relay' ? ' · sunucu' : m.kind === 'p2p' ? ' · doğrudan' : '');
   return `<button class="slot human" data-cid="${esc(m.cid)}"><div class="av" style="background:${m.color}">${esc(m.name[0] || '?').toUpperCase()}</div><div class="nm">${esc(m.name)}<small>${m.hand === 'L' ? 'Solak · ' : ''}📶 ${ping} · takım değiştirmek için dokun</small></div></button>`;
 }
 
@@ -416,7 +420,8 @@ function renderChips() {
   $('#pchips').innerHTML = g.players.filter((p) => p.cid).map((p) => {
     const m = memberOf(p);
     const ok = m && m.connected;
-    const ms = ok && m.rtt ? `${Math.round(m.rtt / 2)} ms` : ok ? '…' : 'bağlantı yok (CPU)';
+    const via = m && m.kind === 'relay' ? ' ☁️' : '';
+    const ms = ok && m.rtt ? `${Math.round(m.rtt / 2)} ms${via}` : ok ? '…' : 'bağlantı yok (CPU)';
     return `<div class="pchip"><i style="background:${p.color}"></i>${esc(p.name)} · ${ms}</div>`;
   }).join('');
 }

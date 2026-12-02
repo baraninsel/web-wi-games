@@ -72,3 +72,27 @@ test('motor: insan oyuncu zamanında sallayınca topa vurur', () => {
   }
   assert.ok(hits >= 10, `en az 10 isabet beklenirdi, ${hits} oldu`);
 });
+
+test('motor: 200 ms gecikmeli (sunucu üzerinden) vuruşlar geri sarılarak işlenir', () => {
+  const players = [
+    { name: 'İnsan', color: '#fff', hand: 'R', human: true, team: 0, slot: 0 },
+    { name: 'CPU', color: '#fff', hand: 'R', human: false, team: 1, slot: 0 },
+  ];
+  const g = new TennisGame({ mode: '1v1', players, format: '1game', difficulty: 'easy' });
+  const LAT = 0.2;
+  const queue = []; // {at: gerçek sallama zamanı}
+  const res = { hit: 0, other: 0 };
+  g.on('serve_ready', (e) => { if (e.server === 0) queue.push(g.time + 0.5); });
+  g.on('toss', (e) => { if (e.server === 0) queue.push(g.time + 0.58); });
+  g.on('cue', (e) => { if (e.on) queue.push(g.time + e.eta + 0.02); });
+  g.on('swing', (e) => { if (e.player === 0) res[e.result === 'hit' ? 'hit' : 'other']++; });
+  for (let t = 0; t < 120; t += 1 / 120) {
+    for (let i = queue.length - 1; i >= 0; i--) {
+      // mesaj iPad'e LAT saniye sonra ulaşır; iPad gecikmeyi LAT olarak tahmin eder
+      if (g.time >= queue[i] + LAT) { queue.splice(i, 1); g.swing(0, { power: 0.7, spin: 'top' }, LAT); }
+    }
+    g.update(1 / 120);
+  }
+  assert.ok(res.hit >= 10, `isabet: ${res.hit}, kaçan: ${res.other}`);
+  assert.ok(res.hit > res.other * 4, `isabet: ${res.hit}, kaçan: ${res.other}`);
+});

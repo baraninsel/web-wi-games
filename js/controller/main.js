@@ -92,7 +92,7 @@ function start(code, granted) {
   paintMe();
   setPad('Bağlanıyor…', `Oda ${code}`);
   if (granted) detector.enable();
-  else setTimeout(() => setPad('Hareket izni yok', 'Ayarlar ⚙️ içindeki test vuruşunu kullanabilir ya da sayfayı yenileyip izin verebilirsin.'), 1500);
+  else $('#lastSwing').textContent = 'Hareket izni yok — sayfayı yenileyip izin ver';
 
   setTimeout(() => {
     if (detector.samples === 0 && granted) {
@@ -101,18 +101,32 @@ function start(code, granted) {
   }, 2500);
 
   keepAwake();
+  let everConnected = false;
   client = createClient(code, {
-    onOpen() {
-      $('#meNet').textContent = 'Bağlandı';
+    onOpen(kind) {
+      linkKind = kind;
+      everConnected = true;
+      $('#meNet').textContent = `Bağlandı · ${linkLabel()}`;
       client.send({ t: 'hello', cid, name: me.name, color, hand });
+    },
+    onStage(text) {
+      if (!client || !client.connected) { $('#meNet').textContent = text; }
     },
     onMessage: onMsg,
     onClose() { $('#meNet').textContent = 'Bağlantı koptu — yeniden bağlanıyor…'; },
     onError(e) {
-      if (e.type === 'no-room') setPad('Oda bulunamadı', 'Kodu kontrol et; iPad ekranı açık olmalı. Tekrar deneniyor…');
-      else if (e.type === 'network') $('#meNet').textContent = 'İnternet bağlantısı sorunu — tekrar deneniyor…';
+      if (client && client.connected) return;
+      if (e.type === 'no-room') setPad('Oda bulunamadı', `Kod ${code} doğru mu? iPad'deki oyun sayfası açık olmalı. Tekrar deneniyor…`);
     },
   });
+  setTimeout(() => {
+    if (!everConnected) setPad('Hâlâ bağlanılamadı', `iPad'de oyun sayfası açık ve oda kodu ${code} mu? Telefonun internete bağlı olduğundan emin ol. Denemeye devam ediyorum…`);
+  }, 15000);
+}
+
+let linkKind = null;
+function linkLabel() {
+  return { p2p: 'doğrudan', relay: 'sunucu üzerinden', local: 'yerel' }[linkKind] || '';
 }
 
 function paintMe() {
@@ -144,7 +158,7 @@ function onMsg(msg) {
   switch (msg.t) {
     case 'ping':
       client.send({ t: 'pong', t0: msg.t0 });
-      if (msg.rtt) $('#meNet').textContent = `Bağlı · gecikme ~${Math.round(msg.rtt / 2)} ms`;
+      if (msg.rtt) $('#meNet').textContent = `Bağlı (${linkLabel()}) · gecikme ~${Math.round(msg.rtt / 2)} ms`;
       break;
     case 'welcome':
       me.name = msg.name; me.color = msg.color; color = msg.color;

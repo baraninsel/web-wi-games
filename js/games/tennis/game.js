@@ -21,6 +21,8 @@ const TIMING_SCALE = 0.2; // bu kadar erken/geç => tam köşe
 const TOSS_VY = 5.2;
 const TOSS_IDEAL = 0.58; // atıştan sonra ideal vuruş anı
 const REACH = 1.7;
+const MAX_AGE = 0.35; // en fazla bu kadar gecikmiş vuruş geri sarılarak işlenir
+const LATE_REACH = 3.4;
 
 /**
  * Tenis oyun motoru (render'dan bağımsız).
@@ -110,20 +112,45 @@ export class TennisGame {
       this.emit('swing', { player: p.idx, result: 'early' });
       return;
     }
+    const params = { rel, power, spin, lob };
     if (rel <= 0) {
-      p.pending = { rel, power, spin, lob };
-      this.startSwingAnim(p, plan.side, plan.t - 0.14);
-      return;
-    }
-    if (rel <= LATE_WINDOW) {
-      // Geç: top hâlâ menzildeyse hemen vur
-      if (this.inReach(p, 3.4)) {
-        this.doHit(p, { rel, power, spin, lob });
+      if (this.time < plan.t) {
+        p.pending = params;
+        this.startSwingAnim(p, plan.side, plan.t - 0.14);
+        return;
+      }
+      // Zamanında sallanmış ama mesaj temas anından sonra ulaştı: geri sar
+      if (this.retroHit(p, plan.t, params)) return;
+    } else if (rel <= LATE_WINDOW) {
+      if (this.time - ts > 0.03) {
+        if (this.retroHit(p, ts, params)) return;
+      } else if (this.inReach(p, LATE_REACH)) {
+        this.doHit(p, params);
         return;
       }
     }
     this.startSwingAnim(p, plan.side);
     this.emit('swing', { player: p.idx, result: 'late' });
+  }
+
+  /**
+   * Gecikmeli gelen vuruşu, topun o anki (geçmiş) konumundan uygula ve
+   * topu bugüne kadar yeniden simüle et. Ağ gecikmesini oyuncuya hissettirmez.
+   */
+  retroHit(p, at, params) {
+    const hist = this.hist || [];
+    let snap = null;
+    for (let i = hist.length - 1; i >= 0; i--) { if (hist[i].t <= at + 1e-6) { snap = hist[i]; break; } }
+    if (!snap) return false;
+    const cur = this.ball;
+    this.ball = { ...snap.b };
+    if (!this.inReach(p, LATE_REACH)) { this.ball = cur; return false; }
+    const elapsed = this.time - snap.t;
+    this.doHit(p, params, null, { skipPlan: true });
+    const n = Math.round(elapsed / STEP);
+    for (let i = 0; i < n && this.phase === 'rally'; i++) this.advanceBall(STEP);
+    if (this.phase === 'rally') this.planReturn();
+    return true;
   }
 
   inReach(p, reach = REACH) {
@@ -317,6 +344,7 @@ export class TennisGame {
     this.stats.rallyLen = 1;
     this.phase = 'rally';
     this.phaseT = 0;
+    this.hist = [];
     this.emit('hit', { player: s.idx, power, serve: true, kmh: this.lastServeKmh, quality });
     this.emit('swing', { player: s.idx, result: 'hit', quality });
     this.planReturn();
@@ -345,7 +373,7 @@ export class TennisGame {
     return v;
   }
 
-  doHit(p, { rel, power, spin, lob }, cpuAim = null) {
+  doHit(p, { rel, power, spin, lob }, cpuAim = null, opts = {}) {
     const plan = p.plan;
     const side = plan ? plan.side : 'fh';
     const b = this.ball;
@@ -397,9 +425,10 @@ export class TennisGame {
     if (p.anim.swingStart < this.time - 0.3) this.startSwingAnim(p, side, this.time - 0.14);
     p.pending = null;
     for (const q of this.players) { q.plan = null; q.pending = null; }
+    this.hist = [];
     this.emit('hit', { player: p.idx, power, spin, lob, quality, kmh: Math.round(Math.hypot(v.vx, v.vy, v.vz) * 3.6) });
     this.emit('swing', { player: p.idx, result: 'hit', quality });
-    this.planReturn();
+    if (!opts.skipPlan) this.planReturn();
   }
 
   startSwingAnim(p, type, at = this.time) {
@@ -420,8 +449,8 @@ export class TennisGame {
             else { p.pending = null; this.emit('swing', { player: p.idx, result: 'miss' }); }
             return;
           }
-          // insan geç vurabilir; LATE_WINDOW sonra plan düşer
-          if (this.time > p.plan.t + LATE_WINDOW + 0.02) {
+          // insan geç vurabilir; gecikmeli mesajlar için de pay bırak
+          if (this.time > p.plan.t + LATE_WINDOW + MAX_AGE + 0.02) {
             p.plan = null;
             this.emit('cue', { player: p.idx, on: false });
           }
@@ -438,6 +467,14 @@ export class TennisGame {
       }
     }
 
+    // Geri sarma için son ~0.6 sn'lik top geçmişi
+    (this.hist ||= []).push({ t: this.time, b: { ...this.ball } });
+    if (this.hist.length > 75) this.hist.shift();
+
+    this.advanceBall(dt);
+  }
+
+  advanceBall(dt) {
     const ev = [];
     stepBall(this.ball, dt, ev);
     for (const e of ev) {

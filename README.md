@@ -25,12 +25,16 @@ Kurallar gerçek tenisle aynı: 15-30-40, deuce/avantaj, servis kutusu, 2. servi
 
 - **Sunucu yok, tamamen statik site.** Sadece HTML, CSS ve JS; derleme adımı yok. GitHub Pages, Netlify ya da Cloudflare Pages gibi herhangi bir HTTPS statik hostingte çalışır.
   - iPhone'da hareket sensörleri sadece **HTTPS** üzerinde çalışır.
-- **Bağlantı:** WebRTC DataChannel ile P2P (PeerJS). Telefonlar iPad'e doğrudan bağlanır. Eşleşme için PeerJS'in ücretsiz sinyal sunucusu kullanılır, oyun verisi oradan geçmez. Aynı Wi-Fi'da gecikme genelde 5–30 ms olur. Farklı ağlarda PeerJS'in TURN sunucusu devreye girer.
+- **Bağlantı:** İki yol aynı anda denenir.
+  - **Doğrudan (P2P):** WebRTC ile PeerJS üzerinden. Aynı Wi-Fi'da gecikme genelde 5–30 ms.
+  - **Sunucu üzerinden:** Halka açık ücretsiz MQTT sunucuları (EMQX, HiveMQ, Mosquitto) ile. Mobil veride, misafir Wi-Fi'da ve P2P'yi engelleyen ağlarda da çalışır, gecikmesi biraz daha yüksektir.
+  - Hangisi önce bağlanırsa o kullanılır; doğrudan bağlantı sonradan kurulursa ona geçilir. iPad lobisinde her oyuncunun hangi yoldan bağlandığı görünür.
 - **Gecikmeyi düşüren tasarım:**
   - Ham sensör verisi ağdan akıtılmaz. Sallama telefonda algılanır ve tek küçük mesaj gönderilir.
   - iPad her saniye ping ölçer ve vuruş zamanını bu gecikmeye göre düzeltir.
+  - Geç ulaşan vuruşlar "geri sarılır": top, sallamanın gerçekte yapıldığı andaki konumundan vurulur ve bugüne kadar yeniden simüle edilir.
 - **3D:** Three.js. Karakterler, kort ve tribünler kodla üretilir; harici model ya da resim dosyası yok. Sesler WebAudio ile kodla üretilir.
-- Kütüphaneler `js/vendor/` içinde (three r160, peerjs 1.5.4, qrcode-generator), CDN'e bağımlılık yok.
+- Kütüphaneler `js/vendor/` içinde (three r160, peerjs 1.5.4, mqtt.js 5.10, qrcode-generator), CDN'e bağımlılık yok.
 
 ```
 index.html            giriş sayfası
