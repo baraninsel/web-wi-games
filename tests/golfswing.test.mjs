@@ -143,8 +143,8 @@ test('golf: TUT basılmadan prova, sallarken bırakınca iptal', () => {
 test('golf: putter kısa vuruş', () => {
   const r = swing({ putter: true, top: 14, tDown: 0.35 });
   assert.equal(r.kind, 'swing');
-  // 14° / 0.35 s -> ~63 °/s
-  assert.ok(r.power > 0.15 && r.power < 0.4, `putt gücü ${r.power}`);
+  // güç = geri çekme / 30° (orta hassasiyet): 14° -> ~%47
+  assert.ok(r.power > 0.4 && r.power < 0.55, `putt gücü ${r.power}`);
   assert.ok(Math.abs(r.face) < 1.5, `putt yüzü ${r.face}`);
   const c = swing({ putter: true, top: 14, tDown: 0.35, face: 4 });
   assert.ok(c.face > 1.5, `putt kapalı yüz ${c.face}`);
@@ -174,4 +174,24 @@ test('golf: sallama olmayan kıpırdamada çubuk sıfırlanır', () => {
   assert.ok(!last || last.done || last.a === 0, `son çubuk değeri sıfır olmalı: ${JSON.stringify(last)}`);
   // küçük kıpırdama çubuğu büyük göstermemeli
   assert.ok(meters.every((m) => m.a < 40), `çubuk ${Math.max(...meters.map((m) => m.a))}`);
+});
+
+test('golf: putter gücü geri çekmeyle orantılı, tempo küçük etki', () => {
+  const p = (top, tDown) => swing({ putter: true, top, tDown }).power;
+  const short = p(7, 0.35), mid = p(15, 0.35), long = p(27, 0.35);
+  assert.ok(Math.abs(mid / short - 15 / 7) < 0.35, `oran ${short} ${mid}`);
+  assert.ok(long > 0.8 && long < 1.05, `uzun putt ${long}`);
+  // aynı geri çekme, hızlı / yavaş tempo: en fazla ~%20 fark
+  const fast = p(15, 0.2), slow = p(15, 0.55);
+  assert.ok(fast > slow && fast / slow < 1.25, `tempo ${slow} ${fast}`);
+});
+
+test('golf: putter — TUT basılıyken titreme vuruş atmaz, çubuk sıfırda kalır', () => {
+  for (const seed of [1, 9, 42]) {
+    const meters = [];
+    const r = swing({ putter: true, top: 0, seed, wobble: 25, wobbleEnd: 2.0, meters });
+    assert.notEqual(r.kind, 'swing', `titreme vuruş sayıldı (${seed}) ${JSON.stringify(r)}`);
+    const last = meters[meters.length - 1];
+    assert.ok(!last || last.done || last.a === 0, `son çubuk ${JSON.stringify(last)}`);
+  }
 });

@@ -76,9 +76,13 @@ export class GolfSwing {
   }
 
   get wFull() { return this.putter ? 170 + (1 - this.sens) * 120 : 900 + (1 - this.sens) * 500; }
-  get minBack() { return this.putter ? 2.5 : 22; }
+  get minBack() { return this.putter ? 4 : 22; }
   /** Çubuğun oynamaya başladığı geri sallama açısı (küçük el titremeleri gösterilmez) */
-  get meterMin() { return this.putter ? 1.5 : 12; }
+  get meterMin() { return this.putter ? 2 : 12; }
+  /** Putter: %100 gücü veren geri çekme açısı (gerçek golfteki gibi mesafe geri çekmeyle ayarlanır) */
+  get puttFull() { return 22 + (1 - this.sens) * 16; }
+  /** Canlı çubuk için 0..1.15 oran */
+  _frac(a) { return Math.max(0, a) / (this.putter ? this.puttFull : 200); }
 
   _address(a) {
     this.st = 'address';
@@ -116,6 +120,13 @@ export class GolfSwing {
         const ang0 = 2 * Math.acos(clamp(this.q[0], -1, 1)) / DEG;
         this.stillT = wm < (this.putter ? 6 : 20) ? this.stillT + dt : 0; // gerçekten duruyor
         // yavaş başlayan geri sallamada açıyı silme: sadece adres açısına yakınken ya da telefon gerçekten durduysa tazele
+        if (this.putter && wm < still && ang0 >= 1 && this.stillT <= 0.3) {
+          // putter: jiroskop kaymasını ve el titremesini yavaşça sil (sıfır noktası kaymasın)
+          const k = Math.exp(-dt / 0.5);
+          const qq = [1 - k + this.q[0] * k, this.q[1] * k, this.q[2] * k, this.q[3] * k];
+          const n = Math.hypot(...qq);
+          this.q = qq.map((v) => v / n);
+        }
         if (wm < still && (ang0 < (this.putter ? 1 : 4) || this.stillT > 0.3)) {
           // hâlâ hazırda: referansı tazele
           this.q = ID;
@@ -161,7 +172,7 @@ export class GolfSwing {
           return;
         }
         this.stillT = wm < (this.putter ? 10 : 40) ? this.stillT + dt : 0;
-        if (this.stT > 3.5 || (this.thMax < this.minBack && (this.stT > 1.2 || this.stillT > 0.35)) || (this.theta < -this.minBack && this.thMax < this.minBack)) {
+        if (this.stT > 3.5 || this.stillT > (this.putter ? 0.8 : 1.0) || (this.thMax < this.minBack && (this.stT > 1.2 || this.stillT > 0.35)) || (this.theta < -this.minBack && this.thMax < this.minBack)) {
           // sallama değilmiş (elde kıpırdama): çubuğu sıfırla, basılıysa yeniden adres al
           this._clearMeter();
           this.reset();
@@ -186,8 +197,16 @@ export class GolfSwing {
           });
           return;
         }
+        this.stillT = wm < (this.putter ? 10 : 40) ? this.stillT + dt : 0;
         // durdu ama adrese dönmedi (çok yavaş, kısa vuruş)
-        if (this.stT > 1.4 || (this.spPeak > 30 && cur.sp < this.spPeak * 0.25 && cur.th < 30)) {
+        if (this.stT > 1.4 || this.stillT > 0.5 || (this.spPeak > 30 && cur.sp < this.spPeak * 0.25 && cur.th < 30)) {
+          // gerçek bir iniş hızı yoksa vuruş değil (titreme): iptal et, çubuğu sıfırla
+          if (this.spPeak < (this.putter ? 15 : 150)) {
+            this._clearMeter();
+            this.reset();
+            if (this.holding) this._address(m.a);
+            return;
+          }
           this._impact({ sp: this.spPeak * 0.8, face: cur.face, wd: cur.wd, weak: true });
           return;
         }
@@ -210,7 +229,7 @@ export class GolfSwing {
     if (!down && this.thMax < this.meterMin) return;
     this.lastMeter = t;
     this.meterShown = true;
-    this.onMeter && this.onMeter({ a: Math.max(0, Math.round(this.theta)), down, hold: this.holding && this.heldAtStart });
+    this.onMeter && this.onMeter({ a: Math.max(0, Math.round(this.theta)), f: +this._frac(this.theta).toFixed(3), down, hold: this.holding && this.heldAtStart });
   }
 
   /**
@@ -244,7 +263,14 @@ export class GolfSwing {
   }
 
   _impact({ sp, face, wd, weak }) {
-    const power = clamp(sp / this.wFull, 0, 1.15);
+    let power = clamp(sp / this.wFull, 0, 1.15);
+    if (this.putter) {
+      // putter: güç = geri çekme miktarı (çubukta görünen), tempo küçük düzeltme yapar:
+      // doğal tempoda iniş tepe hızı ≈ 4.5 × geri çekme açısı (°/s). Hızlı vurmak biraz fazla, frenlemek biraz az gönderir.
+      const back = Math.max(this.thMax, 0.5);
+      const tempo = clamp(sp / (4.5 * back), 0.7, 1.4) ** 0.25;
+      power = clamp((back / this.puttFull) * tempo, 0, 1.15);
+    }
     const ref = this._refine();
     if (ref.shaft) {
       // rafine eksenle yüz açısını yeniden hesapla (temas anına en yakın iki örnek arasında)
@@ -288,7 +314,7 @@ export class GolfSwing {
     this.onMeter && this.onMeter({ a: 0, down: true, hold: false, done: true });
     if (real) this.onSwing && this.onSwing(res);
     else if (cancelled) this.onCancel && this.onCancel(res);
-    else if (this.thMax >= (this.putter ? 4 : 40)) this.onPractice && this.onPractice(res);
+    else if (!weak && this.thMax >= (this.putter ? 4 : 40)) this.onPractice && this.onPractice(res); // yarım kalan kıpırdama deneme sayılmaz
   }
 
   /** Sensörsüz test vuruşu */

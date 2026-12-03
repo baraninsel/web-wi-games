@@ -34,7 +34,7 @@ export function wireGolf(game, renderer, ctx) {
     <div class="g-load hidden" id="gLoad"><b id="gLoadT">Delik hazırlanıyor…</b><small id="gLoadS"></small></div>
     <div class="g-card hidden" id="gCard"></div>`;
   const toAll = (fn) => { for (const p of game.players) send(memberOf(p), fn(p)); };
-  let meterV = 0, meterLive = false, meterAt = 0;
+  let meterV = 0, meterLive = false, meterAt = 0, practiceT = 0;
 
   const setMeter = (v, { ghost = null, color = null } = {}) => {
     meterV = v;
@@ -125,13 +125,17 @@ export function wireGolf(game, renderer, ctx) {
     meterLive = true;
     const p = game.current;
     const full = p.club === PUTTER ? 30 : 200;
-    setMeter(clamp(e.a / full, 0, 1.15) * 0.999, { color: e.holding ? null : '#94a3b8' });
+    const f = e.f != null ? e.f : e.a / full;
+    setMeter(clamp(f, 0, 1.15) * 0.999, { color: e.holding ? null : '#94a3b8' });
   });
 
   game.on('practice', (e) => {
     sfx.swish(Math.min(1, e.power));
     setMeter(e.power, { ghost: e.power, color: '#94a3b8' });
     $('#gPct').textContent = `deneme %${Math.round(e.power * 100)}`;
+    // deneme sonucu birkaç saniye görünür, sonra çubuk sıfırlanır
+    clearTimeout(practiceT);
+    practiceT = setTimeout(() => { if (!meterLive) { setMeter(0); $('#gGhost').style.opacity = 0; } }, 3000);
   });
 
   game.on('cpu_swing', (e) => { sfx.whoosh(); setMeter(e.power, { ghost: e.power }); });
@@ -268,7 +272,7 @@ export function golfMessage(game, renderer, playerIdx, msg) {
     case 'gclub': game.setClub(playerIdx, +msg.club); break;
     case 'gaim': game.setAim(playerIdx, +msg.a || 0); break;
     case 'gview': if (game.canControl(playerIdx)) renderer.setView(!!msg.on); break;
-    case 'gmeter': game.meter(playerIdx, +msg.a || 0, !!msg.hold, !!msg.done); break;
+    case 'gmeter': game.meter(playerIdx, +msg.a || 0, !!msg.hold, !!msg.done, msg.f != null ? +msg.f : null); break;
     case 'gpractice': game.practice(playerIdx, +msg.power || 0); break;
     case 'gswing': return game.swing(playerIdx, { power: +msg.power || 0, face: +msg.face || 0, path: +msg.path || 0 });
     case 'gnext': game.skipIntro(); game.continueNow(); break;

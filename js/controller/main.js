@@ -471,11 +471,10 @@ const describe = (r) => {
 
 const golf = new GolfSwing({
   onMeter(m) {
-    const full = gState.putting ? 30 : 200;
-    const v = Math.max(0, Math.min(1.15, m.a / full));
+    const v = Math.max(0, Math.min(1.15, m.f != null ? m.f : m.a / (gState.putting ? 30 : 200)));
     const bar = $('#gMeterBar');
     bar.style.width = `${(m.done ? 0 : v / 1.15) * 100}%`;
-    if (client && gTurn) client.send(m.done ? { t: 'gmeter', a: 0, done: true } : { t: 'gmeter', a: m.a, hold: !!m.hold });
+    if (client && gTurn) client.send(m.done ? { t: 'gmeter', a: 0, done: true } : { t: 'gmeter', a: m.a, f: m.f, hold: !!m.hold });
   },
   onSwing(r) {
     if (!client || !gTurn) return;
@@ -517,7 +516,7 @@ function paintGolfClub() {
   $('#gClubName').textContent = c.putter ? 'Putter' : c.id;
   $('#gClubInfo').textContent = c.putter ? `Menzil ${gState.range} m` : `${c.name} · ${c.carry} m`;
   $('#gHoldTxt').innerHTML = c.putter
-    ? 'Putter: TUT\'a basılı tut, telefonu sarkaç gibi hafifçe geri al ve yavaşça ileri salla.'
+    ? 'Putter: TUT\'a basılı tut, sarkaç gibi geri çek ve sabit tempoyla ileri salla. Mesafeyi geri çekme belirler: çubuk ne kadar dolarsa o kadar gider.'
     : 'Telefonu sopa gibi iki elinle kavra. Başparmağınla burada basılı tut, geriye kaldır ve salla.<br>Basmadan sallarsan deneme vuruşu olur.';
 }
 

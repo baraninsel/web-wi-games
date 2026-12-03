@@ -63,7 +63,7 @@ Kurallar gerçek tenisle aynı: 15-30-40, deuce/avantaj, servis kutusu, 2. servi
 - **Top fiziği** (`js/games/golf/physics.js`): hava direnci, spine bağlı kaldırma (Magnus), rüzgâr, zemine göre sekme/yuvarlanma (fairway, rough, kum, green), eğimde yuvarlanma, ağaç gövdesi ve yaprakları, su ve saha dışı cezası, deliğe girme / dudaktan dönme.
 - **Sahalar** (`js/games/golf/course.js`): tohumdan üretilir; Çayır Parkı, Göl Kıyısı, Çam Ormanı, Sahil Linkleri, Çöl Vahası, Karlı Tepeler. Her delik doğrulanır (tee'den green'e oynanabilir).
 - **Sallama analizi** (`js/controller/golfswing.js`): telefon yönelimi kuaterniyonla izlenir; sallama düzlemi, şaft ekseni (ivmeden) ve yüz açısı (şaft etrafındaki dönüş) tutuştan bağımsız hesaplanır.
-- Putter'da menzil mesafeye göre kademelidir (3–45 m); green'deki oklar eğimi gösterir.
+- Putter'da menzil mesafeye göre kademelidir (3–45 m). Güç geri çekme açısından gelir (orta hassasiyette 30° = %100, tempo ±%10 düzeltir), yani çubukta görülen ile vuruş aynıdır. Green'deki oklar eğimi gösterir.
 - Kurallar: stroke play, su +1 ceza (girdiği yerin yakınından), saha dışı vuruş + mesafe, 10 vuruşta topu alma. Hassasiyet: Kolay / Orta / Gerçekçi.
 
 ## Teknik
