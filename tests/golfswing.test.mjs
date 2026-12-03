@@ -19,10 +19,11 @@ const ease = (k) => (1 - Math.cos(Math.PI * k)) / 2;
  * hand: 'R' | 'L', face: temas anında şaft etrafında kapanma (°, + sola), path: iniş düzleminin dikey eksende dönüşü (°, + sola)
  * top: geri sallama açısı (°), tDown: iniş süresi (s), hold: 'full' | 'none' | 'release'
  */
-function swing({ hand = 'R', face = 0, path = 0, top = 200, tDown = 0.3, hold = 'full', seed = 1, flip = 1, putter = false, sens = 0.5, gmap = null, hz = 60 }) {
+function swing({ hand = 'R', face = 0, path = 0, top = 200, tDown = 0.3, hold = 'full', seed = 1, flip = 1, putter = false, sens = 0.5, gmap = null, hz = 60, wobble = 0, wobbleEnd = 0.28, meters = null }) {
   localStorage.clear();
   let out = { kind: 'none' };
   const g = new GolfSwing({
+    onMeter: (m) => meters && meters.push(m),
     onSwing: (r) => (out = { kind: 'swing', ...r }),
     onPractice: (r) => (out = { kind: 'practice', ...r }),
     onCancel: (r) => (out = { kind: 'cancel', ...r }),
@@ -87,6 +88,8 @@ function swing({ hand = 'R', face = 0, path = 0, top = 200, tDown = 0.3, hold = 
     // dünya açısal hızı: sallama + şaft etrafında bilek dönüşü (şaft ekseni sallamayla döner)
     const shaftNow = shaft.clone().applyQuaternion(new THREE.Quaternion().setFromAxisAngle(ax, th(t) * Math.PI / 180));
     const wW = ax.clone().multiplyScalar(dth).add(shaftNow.clone().multiplyScalar(dph));
+    // elde kıpırdama (sallamadan önce): rastgele eksende ileri-geri dönüş
+    if (wobble && t > 0.05 && t < wobbleEnd) wW.add(V(0.6, 0.3, -0.74).normalize().multiplyScalar(wobble * Math.PI / 180 * Math.sin(2 * Math.PI * 3 * t)));
     const cent = shaftNow.clone().normalize().multiplyScalar(dth * dth * 0.7);
     send(wW, V(0, 9.81, 0).add(cent));
     const ang = wW.length() * dt;
@@ -153,4 +156,22 @@ test('golf: jiroskop eksen sırası karışık tarayıcı', () => {
   const r = swing({ seed: 4, gmap: quirk, face: 10 });
   assert.equal(r.kind, 'swing');
   void r;
+});
+
+test('golf: elde kıpırdama TUT\'u engellemez, basınca yeni adres alınır', () => {
+  for (const seed of [3, 77]) {
+    const r = swing({ seed, wobble: 160 });
+    assert.equal(r.kind, 'swing', `kıpırdamadan sonra TUT ile vuruş (${seed})`);
+    assert.ok(Math.abs(r.face) < 4, `yüz ${r.face}`);
+  }
+});
+
+test('golf: sallama olmayan kıpırdamada çubuk sıfırlanır', () => {
+  const meters = [];
+  const r = swing({ hold: 'none', top: 0, tDown: 0.3, wobble: 200, wobbleEnd: 1.6, meters });
+  assert.notEqual(r.kind, 'swing');
+  const last = meters[meters.length - 1];
+  assert.ok(!last || last.done || last.a === 0, `son çubuk değeri sıfır olmalı: ${JSON.stringify(last)}`);
+  // küçük kıpırdama çubuğu büyük göstermemeli
+  assert.ok(meters.every((m) => m.a < 40), `çubuk ${Math.max(...meters.map((m) => m.a))}`);
 });

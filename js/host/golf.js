@@ -34,7 +34,7 @@ export function wireGolf(game, renderer, ctx) {
     <div class="g-load hidden" id="gLoad"><b id="gLoadT">Delik hazırlanıyor…</b><small id="gLoadS"></small></div>
     <div class="g-card hidden" id="gCard"></div>`;
   const toAll = (fn) => { for (const p of game.players) send(memberOf(p), fn(p)); };
-  let meterV = 0, meterLive = false;
+  let meterV = 0, meterLive = false, meterAt = 0;
 
   const setMeter = (v, { ghost = null, color = null } = {}) => {
     meterV = v;
@@ -119,7 +119,9 @@ export function wireGolf(game, renderer, ctx) {
   game.on('aim', () => { paintWind(game.turnInfo()); });
 
   game.on('meter', (e) => {
-    // geri sallama açısı -> çubuk (180° = tam)
+    // geri sallama açısı -> çubuk (200° = tam)
+    meterAt = performance.now();
+    if (e.done || e.a <= 0) { meterLive = false; setMeter(0); return; }
     meterLive = true;
     const p = game.current;
     const full = p.club === PUTTER ? 30 : 200;
@@ -241,7 +243,8 @@ export function wireGolf(game, renderer, ctx) {
       g.beginPath(); g.arc(x, z, q === p ? 4 : 3, 0, 7); g.fill(); g.stroke();
     }
     // meter sönümü
-    if (!meterLive && game.phase === 'aim' && meterV > 0 && game.current.human) { /* son değeri göster */ }
+    // telefondan bir süre çubuk mesajı gelmezse (sallama yarıda kaldı / mesaj kayboldu) sıfırla
+    if (meterLive && game.phase === 'aim' && performance.now() - meterAt > 1200) { meterLive = false; setMeter(0); }
   }, 100);
 
   // telefon sayısı az olduğunda klavye ile test
@@ -265,7 +268,7 @@ export function golfMessage(game, renderer, playerIdx, msg) {
     case 'gclub': game.setClub(playerIdx, +msg.club); break;
     case 'gaim': game.setAim(playerIdx, +msg.a || 0); break;
     case 'gview': if (game.canControl(playerIdx)) renderer.setView(!!msg.on); break;
-    case 'gmeter': game.meter(playerIdx, +msg.a || 0, !!msg.hold); break;
+    case 'gmeter': game.meter(playerIdx, +msg.a || 0, !!msg.hold, !!msg.done); break;
     case 'gpractice': game.practice(playerIdx, +msg.power || 0); break;
     case 'gswing': return game.swing(playerIdx, { power: +msg.power || 0, face: +msg.face || 0, path: +msg.path || 0 });
     case 'gnext': game.skipIntro(); game.continueNow(); break;

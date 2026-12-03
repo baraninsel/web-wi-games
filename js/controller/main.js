@@ -475,7 +475,7 @@ const golf = new GolfSwing({
     const v = Math.max(0, Math.min(1.15, m.a / full));
     const bar = $('#gMeterBar');
     bar.style.width = `${(m.done ? 0 : v / 1.15) * 100}%`;
-    if (client && gTurn && !m.done) client.send({ t: 'gmeter', a: m.a, hold: !!m.hold });
+    if (client && gTurn) client.send(m.done ? { t: 'gmeter', a: 0, done: true } : { t: 'gmeter', a: m.a, hold: !!m.hold });
   },
   onSwing(r) {
     if (!client || !gTurn) return;
@@ -560,6 +560,9 @@ function onGolfTurn(msg) {
     $('#gSub').textContent = `${msg.hole}. delik · bayrağa ${d} m`;
   }
   setGolfEnabled(gTurn);
+  if (!gTurn && gHolding) { gHolding = false; gh.classList.remove('on'); golf.hold(false); }
+  // sıra gelmeden önce TUT'a basılmış ve hâlâ basılıysa şimdi etkinleştir (yeni adres alınır)
+  if (gTurn && gFinger && !gHolding) gHoldStart();
 }
 
 $('#gClubPrev').addEventListener('click', () => { if (!gTurn) return; gState.club = Math.max(0, gState.club - 1); paintGolfClub(); paintGolfAim(); client && client.send({ t: 'gclub', club: gState.club }); vibrate(8); });
@@ -597,24 +600,45 @@ $('#gViewBtn').addEventListener('click', () => {
 $('#gNextBtn').addEventListener('click', () => { client && client.send({ t: 'gnext' }); });
 
 const gh = $('#gHold');
-let gHolding = false;
-gh.addEventListener('pointerdown', (e) => {
-  e.preventDefault();
-  if (!gTurn || gHolding) return;
-  try { gh.setPointerCapture(e.pointerId); } catch (err) { /* yok say */ }
+let gHolding = false; // vuruş için TUT etkin
+let gFinger = false; // parmak fiziksel olarak TUT alanında (sıra gelmeden basılmış olabilir)
+const gHoldStart = () => {
+  gFinger = true;
+  if (!gTurn) { if (sport === 'golf') $('#gDbg').textContent = 'Sıra sende değil — sıra gelince TUT etkinleşir'; return; }
+  if (gHolding) return;
   gHolding = true;
   gh.classList.add('on');
   golf.hold(true);
   vibrate(12);
-});
+};
 const gHoldEnd = () => {
+  gFinger = false;
   if (!gHolding) return;
   gHolding = false;
   gh.classList.remove('on');
   golf.hold(false);
 };
-gh.addEventListener('pointerup', gHoldEnd);
-gh.addEventListener('pointercancel', gHoldEnd);
+if ('ontouchstart' in window) {
+  // dokunmatik: touch olayları (iOS'ta pointercancel ile basılı tutmanın yarıda kesilmesini önler)
+  gh.addEventListener('touchstart', (e) => { e.preventDefault(); gHoldStart(); }, { passive: false });
+  const tEnd = (e) => {
+    e.preventDefault();
+    // alanda hâlâ başka bir parmak varsa basılı say
+    for (const t of e.touches) { const el = document.elementFromPoint(t.clientX, t.clientY); if (el && gh.contains(el)) return; }
+    gHoldEnd();
+  };
+  gh.addEventListener('touchend', tEnd, { passive: false });
+  gh.addEventListener('touchcancel', tEnd, { passive: false });
+  gh.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+} else {
+  gh.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    try { gh.setPointerCapture(e.pointerId); } catch (err) { /* yok say */ }
+    gHoldStart();
+  });
+  gh.addEventListener('pointerup', gHoldEnd);
+  gh.addEventListener('pointercancel', gHoldEnd);
+}
 gh.addEventListener('contextmenu', (e) => e.preventDefault());
 
 /* --------------------------------------------------- ekran açık kalsın */

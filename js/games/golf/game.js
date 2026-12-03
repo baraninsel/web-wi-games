@@ -211,9 +211,9 @@ export class GolfGame {
     this.updatePreview();
   }
 
-  meter(idx, a, holding) {
+  meter(idx, a, holding, done = false) {
     if (!this.canControl(idx)) return;
-    this.emit('meter', { player: idx, a, holding });
+    this.emit('meter', { player: idx, a, holding, done });
   }
 
   practice(idx, power) {
