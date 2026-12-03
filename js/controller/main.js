@@ -553,7 +553,11 @@ function onGolfTurn(msg) {
   if (gTurn) {
     $('#gBig').textContent = `Sıra sende! ${msg.stroke}. vuruş`;
     $('#gSub').textContent = `${msg.hole}. delik · Par ${msg.par} · bayrağa ${d} m · ${msg.lieName}${w}`;
-    $('#gDbg').textContent = '';
+    // otomatik sopa seçimi açıklaması: tee dışında uzak mesafede en uzun yer sopası 3W
+    const c3 = gState.clubs && gState.clubs[1];
+    $('#gDbg').textContent = msg.club === 1 && msg.lie !== 7 && c3 && msg.dist > c3.carry
+      ? 'Yerden en uzun sopa 3W seçildi (Driver yerden %7 güç kaybeder). İstersen ◀ ile Driver\'a geç.'
+      : '';
     vibrate([30, 40, 30]);
   } else {
     $('#gBig').textContent = `Sıra ${msg.name}'de`;
