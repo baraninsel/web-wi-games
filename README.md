@@ -1,5 +1,7 @@
 # Salla Spor 🎾🎳⛳
 
+> **Geliştirme belgeleri:** Proje hafızası `CLAUDE.md`, ayrıntılar `docs/`. Yeni sohbet nasıl açılır ve hangi komut ne yapar: `docs/KULLANIM.md`. Oyun: https://ituwii.github.io
+
 Telefonunu rakete çeviren, tarayıcıda çalışan çok oyunculu spor oyunu. Oyun iPad, bilgisayar ya da TV ekranında açılır. Herkes kendi telefonuyla QR kodu okutup katılır. Telefonun jiroskop ve ivmeölçeri sallama hareketini algılar.
 
 Şu an üç oyun var:
