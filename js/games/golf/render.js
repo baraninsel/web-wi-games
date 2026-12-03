@@ -1201,7 +1201,7 @@ ${NOISE_GLSL}`)
     const amp = 0.02 + Math.min(1, w.speed / 8) * 0.07;
     const sp = 4 + w.speed * 1.2;
     for (let i = 0; i < pos.count; i++) {
-      const x = base[i * 3];
+      const x = Math.max(0, base[i * 3]);
       pos.array[i * 3 + 2] = Math.sin(x * 9 - this.time * sp) * amp * (x / 0.62);
       pos.array[i * 3 + 1] = base[i * 3 + 1] - (1 - Math.min(1, w.speed / 5)) * 0.18 * (x / 0.62) ** 1.5;
     }
