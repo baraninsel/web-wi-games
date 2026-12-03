@@ -31,7 +31,7 @@
         <div class="sports" id="sportSeg">
           <button class="chip on" data-v="tennis">🎾 Tenis</button>
           <button class="chip" data-v="bowling">🎳 Bowling</button>
-          <span class="chip soon">⛳ Golf · yakında</span>
+          <button class="chip" data-v="golf">⛳ Golf</button>
         </div>
       </div>
 
@@ -77,6 +77,42 @@
             <button data-v="hard">Zor</button>
           </div>
         </div>
+        <div class="opt-row" data-sport="golf">
+          <label>Saha</label>
+          <div class="seg wrap" id="gcourseSeg">
+            <button data-v="0" class="on">🌳 Çayır Parkı</button>
+            <button data-v="1">🦆 Göl Kıyısı</button>
+            <button data-v="2">🌲 Çam Ormanı</button>
+            <button data-v="3">🌊 Sahil Linkleri</button>
+            <button data-v="4">🌵 Çöl Vahası</button>
+            <button data-v="5">🏔️ Karlı Tepeler</button>
+            <button data-v="mix">🎲 Karışık (her seferinde yeni)</button>
+          </div>
+        </div>
+        <div class="opt-row" data-sport="golf">
+          <label>Delik sayısı</label>
+          <div class="seg" id="gholesSeg">
+            <button data-v="3">3 delik</button>
+            <button data-v="9" class="on">9 delik</button>
+          </div>
+        </div>
+        <div class="opt-row" data-sport="golf">
+          <label>Vuruş hassasiyeti</label>
+          <div class="seg" id="gprecSeg">
+            <button data-v="easy">Kolay (affedici)</button>
+            <button data-v="normal" class="on">Orta</button>
+            <button data-v="hard">Gerçekçi</button>
+          </div>
+        </div>
+        <div class="opt-row" data-sport="golf">
+          <label>CPU rakip</label>
+          <div class="seg" id="gcpuSeg">
+            <button data-v="none" class="on">Yok</button>
+            <button data-v="easy">Kolay</button>
+            <button data-v="normal">Orta</button>
+            <button data-v="hard">Zor</button>
+          </div>
+        </div>
         <div class="opt-row" data-sport="tennis">
           <label>CPU seviyesi</label>
           <div class="seg" id="diffSeg">
@@ -107,6 +143,14 @@
         <div><b>⚡ Hız</b>Hızlı sallarsan top hızlı gider ve daha az kıvrılır. Telefon her atıştan sonra falsonun nereden geldiğini (bilek / çekiş) gösterir.</div>
       </div>
 
+      <div class="card howto" data-sport="golf">
+        <div><b>🏌️ Sopayı tut</b>Telefonu iki elinle golf sopasının sapı gibi kavra, ekran istediğin yöne baksın. Sıra sende olunca telefonda sopanı (◀ ▶) ve yönünü seç.</div>
+        <div><b>🅰️ TUT ve salla</b>Topun başında dur, başparmağınla TUT alanına basılı tut ve gerçek golf gibi geriye kaldırıp salla. Basmadan sallarsan deneme vuruşu olur, sallarken bırakırsan vuruş iptal.</div>
+        <div><b>💪 Güç</b>Topa dokunduğun andaki sallama hızı gücü belirler. %100'ü aşarsan (kırmızı) top kontrolden çıkıp sağa sola kaçabilir.</div>
+        <div><b>↶ Falso</b>Temas anında bileğini saat yönünün tersine çevirirsen (yüz kapanır) top sola kıvrılır, saat yönüne çevirirsen sağa. Düz sallarsan düz gider.</div>
+        <div><b>⛳ Green</b>Putter'da çimdeki oklar eğimi gösterir: top okların yönüne kayar. Kısa, sakin bir sarkaç vuruşu yap.</div>
+      </div>
+
       <div class="start-row">
         <button class="btn primary big" id="startBtn">▶ Maçı başlat</button>
         <button class="btn" id="fsBtn">⛶ Tam ekran</button>
@@ -129,6 +173,7 @@
         <div class="pinmap" id="pinmap"></div>
         <div class="bturn" id="bturn"></div>
       </div>
+      <div class="golf-hud hidden" id="golfHud"></div>
       <div class="top-right">
         <div class="pchips" id="pchips"></div>
         <button class="icon-btn" id="pauseBtn" title="Menü">☰</button>

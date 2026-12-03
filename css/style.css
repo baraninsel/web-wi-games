@@ -96,7 +96,7 @@ h1, h2, h3 { margin: 0; }
 
 /* ------------------------------------------------ host game */
 #game { position: fixed; inset: 0; }
-#game canvas { width: 100%; height: 100%; display: block; }
+#game #canvas { width: 100%; height: 100%; display: block; }
 .hud { position: absolute; inset: 0; pointer-events: none; }
 .scoreboard { position: absolute; top: max(14px, env(safe-area-inset-top)); left: 14px; background: rgba(11, 18, 32, .82); border-radius: 14px; overflow: hidden; border: 1px solid rgba(255,255,255,.1); min-width: 260px; font-variant-numeric: tabular-nums; }
 .sb-row { display: grid; grid-template-columns: 16px 1fr 44px 54px; align-items: center; gap: 8px; padding: 8px 12px; font-weight: 700; font-size: 19px; }
@@ -218,3 +218,77 @@ a.btn { text-decoration: none; color: inherit; }
 .holdzone.on { background: linear-gradient(160deg, rgba(250,204,21,.55), rgba(250,204,21,.25)); border-color: #fde047; transform: scale(.985); }
 .holdzone.off { opacity: .35; }
 .bstate .dbg { margin-top: 6px; font-size: 13px; color: #cbd5e1; font-weight: 700; min-height: 1em; }
+
+/* ------------------------------------------------ golf (iPad) */
+.seg.wrap { flex-wrap: wrap; }
+.golf-hud { position: absolute; inset: 0; pointer-events: none; }
+.g-info { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 12px; background: rgba(11,18,32,.84); border-radius: 16px; padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; min-width: 190px; border: 1px solid rgba(255,255,255,.08); }
+.g-info:empty { display: none; }
+.g-info .hole b { font-size: 22px; font-weight: 900; margin-right: 8px; }
+.g-info .hole span { color: var(--muted); font-weight: 700; }
+.g-info .who { display: flex; align-items: center; gap: 7px; font-size: 17px; }
+.g-info .who i, .g-info .others i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+.g-info .who span { color: var(--muted); font-weight: 700; font-size: 14px; }
+.g-info .dist { font-weight: 700; color: #e2e8f0; }
+.g-info .dist b { font-size: 26px; color: var(--accent); font-weight: 900; }
+.g-info .lie { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 8px; font-size: 13px; font-weight: 800; background: #3f7d2c; }
+.g-info .lie2, .g-info .lie7 { background: #4d9a33; } .g-info .lie4, .g-info .lie3 { background: #22a35a; }
+.g-info .lie5 { background: #b89a52; } .g-info .lie8 { background: #2f5a24; } .g-info .lie0 { background: #64748b; }
+.g-info .others { display: flex; flex-direction: column; gap: 2px; font-size: 13px; font-weight: 700; color: #cbd5e1; border-top: 1px solid rgba(255,255,255,.1); padding-top: 5px; margin-top: 2px; }
+.g-info .others span.me { color: #fde047; }
+.g-wind { position: absolute; top: max(64px, calc(env(safe-area-inset-top) + 52px)); right: 14px; background: rgba(11,18,32,.84); border-radius: 14px; padding: 8px 12px; display: flex; align-items: center; gap: 10px; }
+.g-wind .arr { font-size: 26px; color: #7dd3fc; transition: transform .4s; width: 30px; text-align: center; }
+.g-wind b { font-size: 22px; font-weight: 900; display: block; line-height: 1; }
+.g-wind small { color: var(--muted); font-weight: 700; font-size: 12px; }
+.g-wind.calm .arr { opacity: .3; }
+.g-meter { position: absolute; left: 16px; top: 50%; height: 38vh; width: 26px; transform: translateY(-30%); background: rgba(11,18,32,.84); border-radius: 13px; border: 2px solid rgba(255,255,255,.25); overflow: visible; }
+.g-meter .fill { position: absolute; left: 3px; right: 3px; bottom: 3px; height: 0; max-height: calc(100% - 6px); border-radius: 9px; background: linear-gradient(0deg, #22c55e, #a3e635 60%, #fde047); transition: height .06s linear; }
+.g-meter .fill.over { background: linear-gradient(0deg, #22c55e, #fde047 70%, #ef4444); }
+.g-meter .full { position: absolute; left: -6px; right: -6px; bottom: calc(100% / 1.15); height: 3px; background: #fff; border-radius: 2px; }
+.g-meter .ghost { position: absolute; left: -8px; width: 0; height: 0; border-top: 7px solid transparent; border-bottom: 7px solid transparent; border-left: 9px solid #f8fafc; margin-bottom: -7px; opacity: 0; transition: bottom .2s; }
+.g-meter .hint { position: absolute; right: -10px; width: 8px; height: 3px; background: #7dd3fc; margin-bottom: -1px; }
+.g-meter span { position: absolute; left: 34px; bottom: 0; font-weight: 900; font-size: 20px; white-space: nowrap; text-shadow: 0 2px 6px rgba(0,0,0,.6); }
+.g-club { position: absolute; left: 16px; bottom: max(64px, calc(env(safe-area-inset-bottom) + 52px)); background: rgba(11,18,32,.84); border-radius: 14px; padding: 8px 14px; display: flex; flex-direction: column; }
+.g-club:empty { display: none; }
+.g-club b { font-size: 26px; font-weight: 900; color: var(--accent); line-height: 1.05; }
+.g-club span { color: #cbd5e1; font-weight: 700; font-size: 14px; }
+.g-mini { position: absolute; right: 14px; bottom: max(16px, env(safe-area-inset-bottom)); width: 120px; height: auto; max-height: 46vh; display: block; border-radius: 12px; border: 2px solid rgba(255,255,255,.3); box-shadow: 0 6px 20px rgba(0,0,0,.35); object-fit: contain; background: rgba(11,18,32,.6); }
+.g-load { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 6px; background: rgba(8,14,26,.72); backdrop-filter: blur(4px); }
+.g-load b { font-size: 34px; font-weight: 900; }
+.g-load small { color: #cbd5e1; font-size: 18px; font-weight: 700; }
+.g-card { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(8,14,26,.45); }
+.g-card .panel { padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; align-items: center; max-width: calc(100% - 24px); overflow-x: auto; }
+.g-card h3 { margin: 0; font-size: 24px; }
+.g-card table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.g-card th, .g-card td { padding: 6px 8px; text-align: center; border-bottom: 1px solid rgba(255,255,255,.08); font-weight: 800; }
+.g-card th { color: var(--muted); font-size: 13px; }
+.g-card tr.par td { color: var(--muted); font-size: 14px; }
+.g-card td.nm { text-align: left; white-space: nowrap; }
+.g-card td.nm i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+.g-card td.sum { color: var(--accent); font-size: 20px; }
+.g-card td.sum small { color: #cbd5e1; font-size: 13px; }
+.g-card td span { display: inline-grid; place-items: center; width: 28px; height: 28px; }
+.g-card td span.birdie { border: 2px solid #f87171; border-radius: 50%; color: #fca5a5; }
+.g-card td span.eagle, .g-card td span.ace { border: 3px double #fbbf24; border-radius: 50%; color: #fde047; }
+.g-card td span.bogey { border: 2px solid #60a5fa; border-radius: 4px; }
+.g-card td span.dbl { border: 3px double #60a5fa; border-radius: 4px; }
+@media (max-width: 760px) { .g-mini { width: 86px; } .g-meter { height: 30vh; } .g-info { min-width: 0; font-size: 14px; } .g-info .dist b { font-size: 20px; } }
+
+/* ------------------------------------------------ golf (telefon) */
+#golfPad { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+.gclub { display: grid; grid-template-columns: 64px 1fr 64px; gap: 8px; align-items: stretch; padding: 8px; }
+.gclub button, .gaim button { border-radius: 12px; background: rgba(255,255,255,.08); font-size: 24px; font-weight: 900; color: #fff; min-height: 52px; touch-action: manipulation; }
+.gclub button:active, .gaim button:active { background: rgba(255,255,255,.2); }
+.gclub .name { text-align: center; display: flex; flex-direction: column; justify-content: center; }
+.gclub .name b { font-size: 26px; font-weight: 900; color: var(--accent); line-height: 1.05; }
+.gclub .name small { color: #cbd5e1; font-weight: 700; }
+.gaim { display: grid; grid-template-columns: 52px 1fr 52px; gap: 8px; align-items: center; padding: 8px; }
+.gaim .lbl { grid-column: 1 / -1; display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); font-weight: 700; }
+.gaim .lbl b { color: #fff; }
+.grow { display: flex; gap: 8px; }
+.grow .btn { flex: 1; padding: 12px; }
+.grow .btn.on { background: var(--accent); color: var(--accent-ink); }
+.gmeter { width: 80%; height: 12px; border-radius: 6px; background: rgba(0,0,0,.35); overflow: hidden; margin-top: 6px; position: relative; }
+.gmeter i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #22c55e, #fde047); }
+.gmeter i.over { background: linear-gradient(90deg, #22c55e, #fde047 70%, #ef4444); }
+.gpad-off { opacity: .45; pointer-events: none; }

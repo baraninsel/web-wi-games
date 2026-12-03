@@ -134,6 +134,63 @@ export const sfx = {
     tone(90, 0.18, { gain: 0.5, endFreq: 50 });
     noise(0.08, { type: 'lowpass', freq: 400, gain: 0.3 });
   },
+  /** Golf: sopanın topa vuruşu. kind: 'wood' | 'iron' | 'putt' */
+  club(kind = 'iron', v = 0.8) {
+    if (!ok()) return;
+    if (kind === 'putt') {
+      tone(1050, 0.06, { type: 'sine', gain: 0.12 + v * 0.25, endFreq: 800 });
+      noise(0.03, { type: 'lowpass', freq: 1800, gain: 0.06 + v * 0.12 });
+      return;
+    }
+    if (kind === 'wood') {
+      tone(2300, 0.12, { type: 'triangle', gain: 0.18 + v * 0.22, endFreq: 1500 });
+      tone(3600, 0.05, { type: 'sine', gain: 0.08 + v * 0.1 });
+      noise(0.08, { freq: 3200, q: 0.9, gain: 0.25 + v * 0.35 });
+      return;
+    }
+    noise(0.05, { freq: 2800, q: 1.4, gain: 0.3 + v * 0.35 });
+    tone(1600, 0.05, { type: 'triangle', gain: 0.12 + v * 0.15, endFreq: 1100 });
+    noise(0.12, { type: 'lowpass', freq: 700, gain: 0.08 + v * 0.1, at: 0.01 });
+  },
+  /** Sopanın havayı yarma sesi (prova vuruşu) */
+  swish(v = 0.6) {
+    if (!ok()) return;
+    const n = noise(0.28, { freq: 500, q: 0.9, gain: 0.08 + v * 0.22, attack: 0.1 });
+    n.f.frequency.exponentialRampToValueAtTime(1800 + v * 1500, n.t + 0.25);
+  },
+  land(v = 0.5, soft = false) {
+    if (!ok()) return;
+    tone(soft ? 140 : 200, 0.08, { gain: 0.05 + v * 0.15, endFreq: 80 });
+    noise(0.05, { type: 'lowpass', freq: soft ? 500 : 1000, gain: 0.03 + v * 0.1 });
+  },
+  sand() {
+    if (!ok()) return;
+    noise(0.25, { type: 'bandpass', freq: 2200, q: 0.5, gain: 0.2, attack: 0.01 });
+  },
+  leaves() {
+    if (!ok()) return;
+    noise(0.4, { type: 'bandpass', freq: 3500, q: 0.4, gain: 0.15, attack: 0.03 });
+  },
+  splash() {
+    if (!ok()) return;
+    noise(0.6, { type: 'lowpass', freq: 900, gain: 0.45, attack: 0.01 });
+    noise(0.3, { type: 'bandpass', freq: 2600, q: 0.6, gain: 0.2, at: 0.03 });
+  },
+  /** Top deliğe düştü: çıngırtı */
+  cup() {
+    if (!ok()) return;
+    [0, 0.07, 0.13, 0.18].forEach((at, i) => tone(1400 - i * 180, 0.06, { type: 'triangle', gain: 0.22 - i * 0.03, endFreq: 900, at }));
+    tone(220, 0.15, { gain: 0.25, endFreq: 120, at: 0.2 });
+  },
+  lip() {
+    if (!ok()) return;
+    tone(1200, 0.05, { type: 'triangle', gain: 0.15, endFreq: 900 });
+  },
+  tree() {
+    if (!ok()) return;
+    tone(320, 0.08, { type: 'triangle', gain: 0.25, endFreq: 180 });
+    noise(0.06, { type: 'lowpass', freq: 900, gain: 0.2 });
+  },
   fanfare() {
     if (!ok()) return;
     [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.35, { type: 'triangle', gain: 0.2, at: i * 0.12 }));

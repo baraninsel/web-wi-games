@@ -59,6 +59,7 @@
       <div class="hint">Telefonu salla: çubuk dolarsa vuruş algılanır. Hiç vurmadan tetikleniyorsa hassasiyeti azalt.</div>
       <button class="btn" id="testSwing" type="button">Test vuruşu (sensörsüz)</button>
       <button class="btn" id="flipBtn" type="button">Bowling falso yönü: normal</button>
+      <button class="btn" id="gFlipBtn" type="button">Golf yüz yönü: normal</button>
       <button class="btn" id="leaveBtn" type="button">Odadan çık</button>
     </div>
 
@@ -78,6 +79,26 @@
         <div class="slider" id="angSl"><div class="track"></div><div class="mid"></div><div class="knob">↑</div></div>
       </div>
       <div class="holdzone off" id="holdZone"><b>TUT</b><small>Telefonu top gibi kavra, başparmağınla burada basılı tut.<br>Kolunu geriye sal, ileri sallarken parmağını kaldır.<br>Bırakırken kolunu sola/sağa çekersen ya da bileğini çevirirsen falso verirsin.</small></div>
+    </div>
+
+    <div id="golfPad" class="hidden">
+      <div class="card bstate"><div class="big" id="gBig">Golf</div><div class="sub" id="gSub"></div><div class="dbg" id="gDbg"></div></div>
+      <div class="card gclub" id="gClubBox">
+        <button type="button" id="gClubPrev" aria-label="Önceki sopa">◀</button>
+        <div class="name"><b id="gClubName">1W</b><small id="gClubInfo">Driver · 210 m</small></div>
+        <button type="button" id="gClubNext" aria-label="Sonraki sopa">▶</button>
+      </div>
+      <div class="card gaim" id="gAimBox">
+        <div class="lbl"><span>Yön</span><b id="gAimTxt">düz</b></div>
+        <button type="button" id="gAimL" aria-label="Sola">◀</button>
+        <div class="slider" id="gAimSl"><div class="track"></div><div class="mid"></div><div class="knob">⛳</div></div>
+        <button type="button" id="gAimR" aria-label="Sağa">▶</button>
+      </div>
+      <div class="grow">
+        <button class="btn" type="button" id="gViewBtn">👁 Hedefe bak</button>
+        <button class="btn" type="button" id="gNextBtn">⏭ Devam</button>
+      </div>
+      <div class="holdzone off" id="gHold"><b>TUT</b><small id="gHoldTxt">Telefonu sopa gibi iki elinle kavra. Başparmağınla burada basılı tut, geriye kaldır ve salla.<br>Basmadan sallarsan deneme vuruşu olur.</small><div class="gmeter"><i id="gMeterBar"></i></div></div>
     </div>
 
     <div class="ctl-bottom">

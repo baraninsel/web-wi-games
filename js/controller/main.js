@@ -1,6 +1,7 @@
 import { createClient } from '../net/transport.js';
 import { SwingDetector, requestMotionPermission } from './swing.js';
 import { BowlSwing } from './bowl.js';
+import { GolfSwing } from './golfswing.js';
 import { unlockAudio, sfx } from '../core/audio.js';
 import { COLORS } from '../games/tennis/constants.js';
 
@@ -112,7 +113,7 @@ const detector = new SwingDetector({
 const sens = store.get('sens', 0.5);
 $('#sens').value = sens;
 detector.setSensitivity(sens);
-$('#sens').addEventListener('input', (e) => { detector.setSensitivity(+e.target.value); bowl.setSensitivity(+e.target.value); store.set('sens', +e.target.value); });
+$('#sens').addEventListener('input', (e) => { detector.setSensitivity(+e.target.value); bowl.setSensitivity(+e.target.value); golf.setSensitivity(+e.target.value); store.set('sens', +e.target.value); });
 
 function start(code, granted) {
   $('#joinView')?.classList.add('hidden');
@@ -120,7 +121,7 @@ function start(code, granted) {
   $('#meName').textContent = me.name;
   paintMe();
   setPad('Bağlanıyor…', `Oda ${code}`);
-  if (granted) { detector.enable(); bowl.enable(); }
+  if (granted) { detector.enable(); bowl.enable(); golf.enable(); }
   else $('#lastSwing').textContent = 'Hareket izni yok — sayfayı yenileyip izin ver';
 
   setTimeout(() => {
@@ -197,14 +198,19 @@ function onMsg(msg) {
     case 'phase':
       phase = msg.phase;
       if (msg.sport) sport = msg.sport;
-      setSportView(phase === 'game' && sport === 'bowling');
-      if (phase === 'lobby') setPad('Lobidesin ✅', sport === 'bowling' ? 'Herkes katılınca oyunu başlat. Telefonu top gibi kavra.' : 'Herkes katılınca iPad\'den ya da buradan maçı başlat. Telefonu raket sapı gibi tut.');
+      setSportView(phase === 'game' && sport !== 'tennis' ? sport : null);
+      if (phase === 'game' && sport === 'golf') { $('#gBig').textContent = 'Golf başlıyor ⛳'; $('#gSub').textContent = 'Saha hazırlanıyor…'; setGolfEnabled(false); }
+      if (phase === 'lobby') setPad('Lobidesin ✅', sport === 'bowling' ? 'Herkes katılınca oyunu başlat. Telefonu top gibi kavra.' : sport === 'golf' ? 'Herkes katılınca oyunu başlat. Telefonu golf sopası gibi iki elinle tut.' : 'Herkes katılınca iPad\'den ya da buradan maçı başlat. Telefonu raket sapı gibi tut.');
       else if (phase === 'game') setPad('Maç başlıyor!', 'Hazır ol…');
       else if (phase === 'spectate') setPad('İzleyicisin', 'Bu maçta yer yok, sonraki maçı bekle.');
       showButtons();
       break;
     case 'lobby': {
       if (msg.sport) sport = msg.sport;
+      if (msg.sport === 'golf') {
+        $('#padSub').textContent = `⛳ Golf · ${msg.players.length} oyuncu: ${msg.players.map((p) => p.name).join(', ')}. iPad'den ya da buradan oyunu başlat.`;
+        break;
+      }
       if (msg.sport === 'bowling') {
         $('#padSub').textContent = `🎳 Bowling · ${msg.players.length} oyuncu: ${msg.players.map((p) => p.name).join(', ')}. iPad'den ya da buradan oyunu başlat.`;
         break;
@@ -257,6 +263,36 @@ function onMsg(msg) {
       vibrate(msg.won ? [30, 60, 30] : 120);
       break;
     case 'bturn': onBowlTurn(msg); break;
+    case 'ghole':
+      setSportView('golf');
+      gTurn = false; setGolfEnabled(false);
+      $('#gBig').textContent = `${msg.hole}. Delik · Par ${msg.par}`;
+      $('#gSub').textContent = `${msg.length} m · ${msg.course} · ${msg.hole}/${msg.holes}`;
+      $('#gDbg').textContent = '';
+      break;
+    case 'gturn': onGolfTurn(msg); break;
+    case 'gclub': gState.club = msg.club; gState.range = msg.range; paintGolfClub(); break;
+    case 'gshot': {
+      gTurn = false; setGolfEnabled(false);
+      $('#gBig').textContent = msg.putt ? 'Putt! ⛳' : `${msg.kmh} km/s 🏌️`;
+      break;
+    }
+    case 'gres': {
+      const pen = msg.penalty ? ' (+1 ceza)' : '';
+      if (msg.kind === 'holed') { $('#gBig').textContent = `${msg.call} ⛳`; vibrate([40, 60, 40, 60, 120]); }
+      else if (msg.kind === 'water') $('#gBig').textContent = 'Suya düştü 💦';
+      else if (msg.kind === 'oob') $('#gBig').textContent = 'Saha dışı (OB)';
+      else $('#gBig').textContent = `${msg.lie} · ${msg.dist} m`;
+      $('#gSub').textContent = msg.kind === 'holed' ? `${msg.strokes} vuruşta deliğe soktun` : `Bayrağa ${msg.toPin} m · ${msg.strokes} vuruş${pen}`;
+      break;
+    }
+    case 'gcard': {
+      setGolfEnabled(false);
+      const tp = msg.toPar === 0 ? 'E' : msg.toPar > 0 ? `+${msg.toPar}` : msg.toPar;
+      $('#gBig').textContent = `${msg.hole}. delik: ${msg.strokes} vuruş (par ${msg.par})`;
+      $('#gSub').textContent = `Toplam ${msg.total} (${tp})${msg.last ? '' : ' · “Devam” ile sonraki deliğe geç'}`;
+      break;
+    }
     case 'bthrow':
       $('#bSub').textContent = `${msg.kmh} km/s · ${Math.abs(msg.spin) > 0.08 ? (msg.spin > 0 ? 'sola falso ↶' : 'sağa falso ↷') : 'düz'}`;
       break;
@@ -314,10 +350,13 @@ const paintFlip = () => { $('#flipBtn').textContent = `Bowling falso yönü: ${b
 paintFlip();
 $('#flipBtn').addEventListener('click', () => { bowl.setFlip(!bowl.flip); paintFlip(); });
 
-function setSportView(bowling) {
-  $('#bowlPad').classList.toggle('hidden', !bowling);
-  $('#pad').classList.toggle('hidden', bowling);
-  document.querySelector('.ctl-bottom').classList.toggle('hidden', bowling);
+function setSportView(view) {
+  if (view === true) view = 'bowling';
+  if (view === false) view = null;
+  $('#bowlPad').classList.toggle('hidden', view !== 'bowling');
+  $('#golfPad').classList.toggle('hidden', view !== 'golf');
+  $('#pad').classList.toggle('hidden', !!view);
+  document.querySelector('.ctl-bottom').classList.toggle('hidden', !!view);
 }
 
 const aimState = { pos: 0, ang: 0 };
@@ -403,7 +442,7 @@ function clearCue() {
 $('#startBtn').addEventListener('click', () => client && client.send({ t: 'start' }));
 $('#rematchBtn').addEventListener('click', () => { phase = 'game'; showButtons(); client && client.send({ t: 'rematch' }); });
 $('#settingsBtn').addEventListener('click', () => $('#settings').classList.toggle('hidden'));
-$('#testSwing').addEventListener('click', () => { if (sport === 'bowling') { if (myTurn) bowl.fake(0.65, 0.45, 0); } else detector.fake(0.7, 'top'); });
+$('#testSwing').addEventListener('click', () => { if (sport === 'golf') { if (gTurn) golf.fake(0.8, 0, 0); } else if (sport === 'bowling') { if (myTurn) bowl.fake(0.65, 0.45, 0); } else detector.fake(0.7, 'top'); });
 $('#leaveBtn').addEventListener('click', () => { client && client.close(); location.href = 'play.html'; });
 
 const lobBtn = $('#lobBtn');
@@ -413,6 +452,170 @@ lobBtn.addEventListener('pointerdown', lobOn);
 lobBtn.addEventListener('pointerup', lobOff);
 lobBtn.addEventListener('pointercancel', lobOff);
 lobBtn.addEventListener('pointerleave', lobOff);
+
+/* ---------------------------------------------------------- golf */
+
+let gTurn = false;
+const gState = { club: 0, clubs: [], aim: 0, putting: false, range: 10, view: false };
+let gFlip = store.get('golfFlip', false);
+const paintGFlip = () => { $('#gFlipBtn').textContent = `Golf yüz yönü: ${gFlip ? 'TERS' : 'normal'}`; };
+paintGFlip();
+$('#gFlipBtn').addEventListener('click', () => { gFlip = !gFlip; store.set('golfFlip', gFlip); paintGFlip(); });
+
+const describe = (r) => {
+  const f = gFlip ? -r.face : r.face, pa = gFlip ? -r.path : r.path;
+  const face = Math.abs(f) < 1 ? 'yüz düz' : `yüz ${Math.abs(f).toFixed(0)}° ${f > 0 ? 'kapalı (sola)' : 'açık (sağa)'}`;
+  const path = Math.abs(pa) < 1.5 ? 'yol düz' : `yol ${Math.abs(pa).toFixed(0)}° ${pa > 0 ? 'sola' : 'sağa'}`;
+  return `${face} · ${path}`;
+};
+
+const golf = new GolfSwing({
+  onMeter(m) {
+    const full = gState.putting ? 30 : 200;
+    const v = Math.max(0, Math.min(1.15, m.a / full));
+    const bar = $('#gMeterBar');
+    bar.style.width = `${(m.done ? 0 : v / 1.15) * 100}%`;
+    if (client && gTurn && !m.done) client.send({ t: 'gmeter', a: m.a, hold: !!m.hold });
+  },
+  onSwing(r) {
+    if (!client || !gTurn) return;
+    gTurn = false;
+    setGolfEnabled(false);
+    const face = gFlip ? -r.face : r.face, path = gFlip ? -r.path : r.path;
+    client.send({ t: 'gswing', power: r.power, face, path });
+    $('#gBig').textContent = r.power > 1 ? `Güç %${Math.round(r.power * 100)} — fazla sert!` : `Güç %${Math.round(r.power * 100)}`;
+    $('#gDbg').textContent = r.fake ? 'test vuruşu' : describe(r);
+    $('#lastSwing').textContent = `ω ${r.speed}°/s · geri ${r.back}°`;
+    vibrate(r.power > 1 ? [30, 40, 60] : 35);
+  },
+  onPractice(r) {
+    if (r.power < 0.06) return;
+    if (client && gTurn) client.send({ t: 'gpractice', power: r.power });
+    if (sport === 'golf') {
+      $('#gDbg').textContent = `Deneme: %${Math.round(r.power * 100)} · ${describe(r)}`;
+    }
+    vibrate(10);
+  },
+  onCancel() {
+    if (sport !== 'golf') return;
+    $('#gDbg').textContent = 'Sallarken TUT\'u bıraktın: vuruş iptal. Tekrar dene.';
+    vibrate(120);
+  },
+});
+golf.setSensitivity(sens);
+
+function setGolfEnabled(on) {
+  $('#gHold').classList.toggle('off', !on);
+  for (const id of ['#gClubBox', '#gAimBox', '#gViewBtn']) $(id).classList.toggle('gpad-off', !on);
+}
+
+function paintGolfClub() {
+  const c = gState.clubs[gState.club];
+  gState.putting = !!(c && c.putter);
+  golf.setPutter(gState.putting);
+  if (!c) return;
+  $('#gClubName').textContent = c.putter ? 'Putter' : c.id;
+  $('#gClubInfo').textContent = c.putter ? `Menzil ${gState.range} m` : `${c.name} · ${c.carry} m`;
+  $('#gHoldTxt').innerHTML = c.putter
+    ? 'Putter: TUT\'a basılı tut, telefonu sarkaç gibi hafifçe geri al ve yavaşça ileri salla.'
+    : 'Telefonu sopa gibi iki elinle kavra. Başparmağınla burada basılı tut, geriye kaldır ve salla.<br>Basmadan sallarsan deneme vuruşu olur.';
+}
+
+function paintGolfAim() {
+  const lim = gState.putting ? 30 : 60;
+  const a = gState.aim;
+  $('#gAimTxt').textContent = Math.abs(a) < 0.25 ? 'düz (hedefe)' : `${Math.abs(a).toFixed(1)}° ${a > 0 ? 'sola' : 'sağa'}`;
+  $('#gAimSl .knob').style.left = `${8 + (-a / lim + 1) / 2 * 84}%`;
+}
+
+let gAimSentAt = 0, gAimTimer = null;
+function sendGolfAim() {
+  const now = performance.now();
+  clearTimeout(gAimTimer);
+  if (now - gAimSentAt < 60) { gAimTimer = setTimeout(sendGolfAim, 60); return; }
+  gAimSentAt = now;
+  client && client.send({ t: 'gaim', a: +gState.aim.toFixed(2) });
+}
+
+function onGolfTurn(msg) {
+  setSportView('golf');
+  gTurn = !!msg.you;
+  if (msg.clubs) gState.clubs = msg.clubs;
+  gState.club = msg.club;
+  gState.range = msg.range;
+  gState.aim = 0;
+  gState.view = false;
+  $('#gViewBtn').classList.remove('on');
+  paintGolfClub();
+  paintGolfAim();
+  const d = msg.dist < 10 ? msg.dist.toFixed(1) : Math.round(msg.dist);
+  const w = msg.wind && msg.wind.speed >= 0.5 ? ` · rüzgâr ${msg.wind.speed} m/s` : '';
+  if (gTurn) {
+    $('#gBig').textContent = `Sıra sende! ${msg.stroke}. vuruş`;
+    $('#gSub').textContent = `${msg.hole}. delik · Par ${msg.par} · bayrağa ${d} m · ${msg.lieName}${w}`;
+    $('#gDbg').textContent = '';
+    vibrate([30, 40, 30]);
+  } else {
+    $('#gBig').textContent = `Sıra ${msg.name}'de`;
+    $('#gSub').textContent = `${msg.hole}. delik · bayrağa ${d} m`;
+  }
+  setGolfEnabled(gTurn);
+}
+
+$('#gClubPrev').addEventListener('click', () => { if (!gTurn) return; gState.club = Math.max(0, gState.club - 1); paintGolfClub(); paintGolfAim(); client && client.send({ t: 'gclub', club: gState.club }); vibrate(8); });
+$('#gClubNext').addEventListener('click', () => { if (!gTurn) return; gState.club = Math.min(gState.clubs.length - 1, gState.club + 1); paintGolfClub(); paintGolfAim(); client && client.send({ t: 'gclub', club: gState.club }); vibrate(8); });
+const stepAim = (dir) => {
+  if (!gTurn) return;
+  const lim = gState.putting ? 30 : 60;
+  gState.aim = Math.max(-lim, Math.min(lim, gState.aim + dir * (gState.putting ? 0.5 : 1.5)));
+  paintGolfAim(); sendGolfAim(); vibrate(5);
+};
+$('#gAimL').addEventListener('click', () => stepAim(1));
+$('#gAimR').addEventListener('click', () => stepAim(-1));
+{
+  const el = $('#gAimSl');
+  const set = (e) => {
+    const r = el.getBoundingClientRect();
+    const v = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width - 0.08) / 0.84 * 2 - 1));
+    const lim = gState.putting ? 30 : 60;
+    let a = -v * lim;
+    if (Math.abs(a) < lim * 0.03) a = 0;
+    gState.aim = Math.round(a * 2) / 2;
+    paintGolfAim(); sendGolfAim();
+  };
+  el.addEventListener('pointerdown', (e) => { if (!gTurn) return; e.preventDefault(); el.setPointerCapture(e.pointerId); set(e); el._drag = true; });
+  el.addEventListener('pointermove', (e) => { if (el._drag) set(e); });
+  el.addEventListener('pointerup', () => { el._drag = false; });
+  el.addEventListener('pointercancel', () => { el._drag = false; });
+}
+$('#gViewBtn').addEventListener('click', () => {
+  if (!gTurn) return;
+  gState.view = !gState.view;
+  $('#gViewBtn').classList.toggle('on', gState.view);
+  client && client.send({ t: 'gview', on: gState.view });
+});
+$('#gNextBtn').addEventListener('click', () => { client && client.send({ t: 'gnext' }); });
+
+const gh = $('#gHold');
+let gHolding = false;
+gh.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  if (!gTurn || gHolding) return;
+  try { gh.setPointerCapture(e.pointerId); } catch (err) { /* yok say */ }
+  gHolding = true;
+  gh.classList.add('on');
+  golf.hold(true);
+  vibrate(12);
+});
+const gHoldEnd = () => {
+  if (!gHolding) return;
+  gHolding = false;
+  gh.classList.remove('on');
+  golf.hold(false);
+};
+gh.addEventListener('pointerup', gHoldEnd);
+gh.addEventListener('pointercancel', gHoldEnd);
+gh.addEventListener('contextmenu', (e) => e.preventDefault());
 
 /* --------------------------------------------------- ekran açık kalsın */
 let wakeLock = null;

@@ -4,6 +4,7 @@ import { COLORS } from '../games/tennis/constants.js';
 import { TennisGame } from '../games/tennis/game.js';
 import { TennisRenderer } from '../games/tennis/render.js';
 import { createBowling, wireBowling, bowlingMessage } from './bowling.js';
+import { createGolf, wireGolf, golfMessage, golfTurnFor } from './golf.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -19,6 +20,10 @@ const state = {
   sport: 'tennis',
   frames: '5',
   bcpu: 'none',
+  gcourse: '0',
+  gholes: '9',
+  gprec: 'normal',
+  gcpu: 'none',
   // cid -> {cid, connId, name, color, hand, team, rtt, connected, joinedAt}
   members: new Map(),
   connToCid: new Map(),
@@ -150,6 +155,13 @@ function handleMsg(connId, msg) {
       if (p) bowlingMessage(state.game, p.idx, msg);
       break;
     }
+    case 'gclub': case 'gaim': case 'gview': case 'gmeter': case 'gpractice': case 'gswing': case 'gnext': {
+      if (!m || !state.game || state.sport !== 'golf' || !state.playing) return;
+      const p = state.game.players.find((q) => q.cid === m.cid);
+      if (p) golfMessage(state.game, state.renderer, p.idx, msg);
+      else if (msg.t === 'gnext') golfMessage(state.game, state.renderer, -1, msg);
+      break;
+    }
     case 'swing': {
       if (!m || !state.game || state.sport !== 'tennis') return;
       const p = state.game.players.find((q) => q.cid === m.cid);
@@ -208,11 +220,15 @@ seg('#diffSeg', 'difficulty');
 seg('#surfaceSeg', 'surface');
 seg('#framesSeg', 'frames');
 seg('#bcpuSeg', 'bcpu');
+seg('#gcourseSeg', 'gcourse');
+seg('#gholesSeg', 'gholes');
+seg('#gprecSeg', 'gprec');
+seg('#gcpuSeg', 'gcpu');
 
 function applySport() {
   document.querySelectorAll('[data-sport]').forEach((el) => el.classList.toggle('hidden', el.dataset.sport !== state.sport));
   document.querySelectorAll('#sportSeg button').forEach((b) => b.classList.toggle('on', b.dataset.v === state.sport));
-  $('#startBtn').textContent = state.sport === 'bowling' ? '▶ Oyunu başlat' : '▶ Maçı başlat';
+  $('#startBtn').textContent = state.sport === 'tennis' ? '▶ Maçı başlat' : '▶ Oyunu başlat';
   try { sessionStorage.setItem('salla.sport', state.sport); } catch (e) { /* yok say */ }
 }
 $('#sportSeg').addEventListener('click', (e) => {
@@ -224,7 +240,7 @@ $('#sportSeg').addEventListener('click', (e) => {
   renderLobby();
   for (const m of state.members.values()) send(m, { t: 'phase', phase: 'lobby', sport: state.sport });
 });
-try { const sp = sessionStorage.getItem('salla.sport'); if (sp === 'bowling' || sp === 'tennis') state.sport = sp; } catch (e) { /* yok say */ }
+try { const sp = sessionStorage.getItem('salla.sport'); if (sp === 'bowling' || sp === 'tennis' || sp === 'golf') state.sport = sp; } catch (e) { /* yok say */ }
 applySport();
 
 function perTeam() { return state.mode === '2v2' || state.mode === 'training' ? 2 : 1; }
@@ -235,7 +251,7 @@ function roster() {
   const ms = [...state.members.values()].filter((m) => m.connected).sort((a, b) => a.joinedAt - b.joinedAt);
   const teams = [[], []];
   const bench = [];
-  if (state.sport === 'bowling') return { teams: [ms.slice(0, 4), []], bench: ms.slice(4) };
+  if (state.sport === 'bowling' || state.sport === 'golf') return { teams: [ms.slice(0, 4), []], bench: ms.slice(4) };
   if (state.mode === 'training') {
     // Antrenmanda herkes aynı tarafta, karşıda top makinesi
     return { teams: [ms.slice(0, 2), []], bench: ms.slice(2) };
@@ -259,8 +275,9 @@ function slotHtml(m, i, team) {
 function renderLobby(soft = false) {
   if (state.playing) return;
   const { teams, bench } = roster();
-  const bowling = state.sport === 'bowling';
-  $('#team0h').textContent = bowling ? 'Oyuncular · sırayla atar (en fazla 4)' : 'Takım A · yakın taraf';
+  const bowling = state.sport === 'bowling' || state.sport === 'golf';
+  const golf = state.sport === 'golf';
+  $('#team0h').textContent = golf ? 'Golfçüler · herkes kendi topunu oynar (en fazla 4)' : bowling ? 'Oyuncular · sırayla atar (en fazla 4)' : 'Takım A · yakın taraf';
   $('#team1h').textContent = bowling ? 'Bilgisayar rakip' : 'Takım B · uzak taraf';
   for (const t of [0, 1]) {
     const html = [];
@@ -269,9 +286,9 @@ function renderLobby(soft = false) {
         teams[0].forEach((m, i) => html.push(slotHtml(m, i, 0).replace(' · takım değiştirmek için dokun', '')));
         if (!teams[0].length) html.push(`<div class="slot cpu"><div class="av" style="background:#334155">📱</div><div class="nm">Telefon bekleniyor<small>QR kodu okutup katıl</small></div></div>`);
       } else {
-        const lv = { none: null, easy: 'Kolay', normal: 'Orta', hard: 'Zor' }[state.bcpu];
+        const lv = { none: null, easy: 'Kolay', normal: 'Orta', hard: 'Zor' }[golf ? state.gcpu : state.bcpu];
         html.push(lv
-          ? `<div class="slot cpu"><div class="av" style="background:#334155">🤖</div><div class="nm">Robo Ece<small>CPU · ${lv}</small></div></div>`
+          ? `<div class="slot cpu"><div class="av" style="background:#334155">🤖</div><div class="nm">${golf ? 'Robo Can' : 'Robo Ece'}<small>CPU · ${lv}</small></div></div>`
           : `<div class="slot cpu"><div class="av" style="background:#334155">—</div><div class="nm">CPU yok<small>Yukarıdan bilgisayar rakip ekleyebilirsin</small></div></div>`);
       }
       $('#team' + t).innerHTML = `<div style="display:flex;flex-direction:column;gap:10px">${html.join('')}</div>`;
@@ -287,7 +304,7 @@ function renderLobby(soft = false) {
     $('#team' + t).innerHTML = `<div style="display:flex;flex-direction:column;gap:10px">${html.join('')}</div>`;
   }
   $('#benchWrap').innerHTML = bench.length
-    ? `Yedekte bekleyenler: ${bench.map((m) => esc(m.name)).join(', ')}${state.sport === 'bowling' ? ' — bowlingde en fazla 4 kişi oynar.' : ' — 2v2 moduna geçerek oyuna alabilirsin.'}`
+    ? `Yedekte bekleyenler: ${bench.map((m) => esc(m.name)).join(', ')}${state.sport !== 'tennis' ? ' — en fazla 4 kişi oynar.' : ' — 2v2 moduna geçerek oyuna alabilirsin.'}`
     : '';
   if (!soft) broadcastLobby();
 }
@@ -301,7 +318,7 @@ function broadcastLobby() {
 
 document.addEventListener('click', (e) => {
   const s = e.target.closest('.slot.human');
-  if (!s || state.playing || state.sport === 'bowling') return;
+  if (!s || state.playing || state.sport !== 'tennis') return;
   const m = state.members.get(s.dataset.cid);
   if (!m) return;
   m.team = 1 - m.team;
@@ -371,10 +388,42 @@ function startBowling() {
   sfx.whistle();
 }
 
+function startGolf() {
+  const { teams } = roster();
+  const players = teams[0].map((m) => ({ name: m.name, color: m.color, hand: m.hand, human: true, cid: m.cid }));
+  const used = new Set(players.map((p) => p.color));
+  if (state.gcpu !== 'none' || !players.length) {
+    const col = COLORS.find((c) => !used.has(c.hex)) || COLORS[0];
+    players.push({ name: 'Robo Can', color: col.hex, hand: 'R', human: false, cid: null });
+  }
+  if (state.renderer) state.renderer.dispose();
+  const cv = prepCanvas();
+  $('#scoreboard').classList.add('hidden');
+  $('#bowlHud').classList.add('hidden');
+  const course = state.gcourse === 'mix' ? 'mix' : +state.gcourse;
+  const { game, renderer } = createGolf(cv, { players, course, holes: +state.gholes, precision: state.gprec, cpu: state.gcpu === 'none' ? 'normal' : state.gcpu });
+  state.game = game;
+  state.renderer = renderer;
+  state.playing = true;
+  const alive = () => state.playing && state.game === game;
+  state.golfKeys = wireGolf(game, renderer, {
+    send, memberOf, showCall, showPrompt, alive,
+    rematch: () => startMatch(),
+    backToLobby: () => backToLobby(),
+  });
+  keepAwake();
+  for (const m of state.members.values()) {
+    send(m, { t: 'phase', phase: game.players.some((p) => p.cid === m.cid) ? 'game' : 'spectate', sport: 'golf' });
+  }
+  renderChips();
+}
+
 function startMatch() {
   unlockAudio();
   if (state.sport === 'bowling') return startBowling();
+  if (state.sport === 'golf') return startGolf();
   $('#bowlHud').classList.add('hidden');
+  $('#golfHud').classList.add('hidden');
   $('#scoreboard').classList.remove('hidden');
   const { teams } = roster();
   const n = perTeam();
@@ -434,6 +483,10 @@ function setPlayerHuman(m, on) {
   p.human = on;
   if (state.sport === 'bowling') {
     if (!on && g.current === p && (g.phase === 'aim' || g.phase === 'windup')) { g.phase = 'aim'; g.phaseT = 0; g.planCpu(); }
+    return;
+  }
+  if (state.sport === 'golf') {
+    if (!on && g.current === p && g.phase === 'aim' && !g.cpuJob && !g.cpuPending) g.planCpu();
     return;
   }
   p.speed = on ? 7.2 : 5.2 + g.skill * 2.2;
@@ -530,6 +583,11 @@ function sendGameStateTo(m) {
   if (!g) return;
   const p = g.players.find((q) => q.cid === m.cid);
   if (!p) return send(m, { t: 'phase', phase: 'spectate', sport: state.sport });
+  if (state.sport === 'golf') {
+    const t = golfTurnFor(g, p);
+    if (t) send(m, t);
+    return;
+  }
   if (state.sport === 'bowling') {
     const c = g.current;
     if (g.phase === 'aim' || g.phase === 'windup') send(m, { t: 'bturn', you: c === p, name: c.name, frame: c.card.frame + 1, frames: g.frames, roll: c.card.rollIndex, fresh: c.card.freshRack(), standing: g.standing, pos: p.pos, ang: p.ang });
@@ -641,6 +699,7 @@ function backToLobby() {
   state.game = null;
   sfx.rumble(0);
   $('#bowlHud').classList.add('hidden');
+  $('#golfHud').classList.add('hidden');
   $('#scoreboard').classList.remove('hidden');
   if (state.renderer) { state.renderer.dispose(); state.renderer = null; }
   $('#game').classList.add('hidden');
@@ -669,6 +728,10 @@ requestAnimationFrame(frame);
 window.addEventListener('keydown', (e) => {
   const g = state.game;
   if (!g) return;
+  if (state.sport === 'golf') {
+    if (state.golfKeys && state.golfKeys.key(e)) e.preventDefault();
+    return;
+  }
   if (state.sport === 'bowling') {
     if (e.code === 'Space' && g.current.human) { e.preventDefault(); g.throwBall(g.current.idx, { power: e.shiftKey ? 0.9 : 0.6, spin: e.altKey ? -0.5 : 0.5, dir: 0 }); }
     if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') g.aim(g.current.idx, { pos: g.current.pos + (e.code === 'ArrowLeft' ? -0.1 : 0.1) });
