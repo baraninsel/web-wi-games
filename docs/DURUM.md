@@ -2,7 +2,7 @@
 
 > Her oturum sonunda güncelle: ne bitti, ne yarım kaldı, sıradaki adım. Uzun işlerde ara ara da güncelle (sıkıştırmaya karşı).
 
-**Son güncelleme:** 2026-12-03
+**Son güncelleme:** 2026-12-04
 
 ## Yayında
 
@@ -26,6 +26,6 @@ Yok.
 ## Önerilen sıradaki adımlar
 
 1. Kullanıcının golf putter ve TUT geri bildirimini al, gerekirse ayarla (algoritma hattı).
-2. Sensör kaydı modu (`docs/YOL_HARITASI.md` madde 1). Bundan sonraki bütün hassasiyet işlerini hızlandırır.
+2. **Sensör kaydı** (kullanıcı onayladı; tasarım `docs/YOL_HARITASI.md` madde 1). Bundan sonraki bütün hassasiyet işlerini hızlandırır. Başlatma: `/algoritma sensör kaydı`.
 3. Grafik hattında ilk iş için kullanıcıya hangi oyunun görüntüsünden başlamak istediğini sor.
 4. Yeni oyun: kullanıcı seçecek (öneri: masa tenisi).

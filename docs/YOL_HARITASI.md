@@ -18,10 +18,20 @@
 
 ## Altyapı / algoritma iyileştirmeleri
 
-1. **📱 Sensör kaydı modu (yüksek öncelik).**
-   - Telefonda ham `devicemotion` verisi, etiketiyle kaydedilir ("golf düz", "bowling sola falso" gibi). Dosya paylaşılır, kullanıcı sohbete yükler.
-   - Algoritmalar gerçek veriyle ayarlanır, kayıtlar `tests/fixtures/` altında regresyon testi olur.
-   - Şu an bütün ayarlar sentetik veriye dayanıyor.
+1. **📱 Sensör kaydı (kullanıcı onayladı 2026-12-04, sıradaki algoritma işi).** Amaç: algoritmaları gerçek telefon verisiyle ayarlamak; şu an her şey sentetik veriye dayanıyor.
+   - **Oyun sırasında:**
+     - Telefon her vuruşun son ~3 sn'lik ham verisini (`devicemotion`: rotationRate, acceleration, accelerationIncludingGravity, zaman damgası, ~60–100 Hz) ve algoritmanın hesapladığı sonucu (güç, yüz, yol, falso vb.) bellekte tutar.
+     - Pad'de **"⚑ Bu vuruşu bildir"** düğmesi olur. Kullanıcı neyi beklediğini seçer (ör. "düz gitmeliydi", "daha kısa", "sola kıvrılmalıydı", "vuruş sayılmamalıydı") ve kayıt saklanır.
+   - **Kayıt modu (ayarlarda):** Etiketli denemeler. Ör. "golf: 5 düz tam vuruş", "5 sola kıvırma", "putter 1 m / 3 m / 6 m", "bowling: 5 düz, 5 sola falso", "TUT basılı 5 sn hareketsiz bekle". Ekranda sırayla yönlendirilir.
+   - **Toplama:**
+     - Kayıtlar küçük (vuruş başına ~20 KB JSON). Telefon bunları ağ üzerinden iPad'e gönderir.
+     - iPad lobisinde / menüde **"Sensör kayıtlarını indir"** düğmesi tek bir JSON dosyası verir.
+     - Kullanıcı bu dosyayı iPad'den Claude sohbetine yükler. Telefondan dosya taşımaya gerek kalmaz.
+   - **Analiz:**
+     - `tests/fixtures/<oyun>/*.json` olarak depoya konur.
+     - Algoritmalar bu gerçek verilerle çalıştırılır; eşikler ve sabitler ayarlanır.
+     - Kayıtlar regresyon testine dönüşür ("bu kayıt düz vuruş sayılmalı, yüz |açı| < 3°").
+   - **Gizlilik:** Sadece hareket verisi; isim yerine oyuncu rengi ya da takma ad.
 2. `bowl.js`'teki kopya kalibrasyon kodunu `motion.js`'e taşımak (teknik borç).
 3. Golf canlı çubuğu: inişte gerçek hızı göstermek (kullanıcıya önerildi).
 4. Tenis: bilek açısıyla vuruş yönü ve falso (kuaterniyon yönelimiyle).

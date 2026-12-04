@@ -25,7 +25,7 @@ Komut yazmadan normal konuşursan da çalışır. Komutlar Claude'a hangi hatta 
 
 1. **Bir sohbet = bir konu.** Golf putter'ı bitti mi? Yeni konu için yeni sohbet aç. Sohbet kısa kalırsa sıkıştırma (unutma) hiç olmaz. Her şey belgelerde olduğu için yeni sohbet kaldığı yerden devam eder.
 2. **Algoritma ve grafik ayrı sohbetlerde.** İkisini aynı anda iki ayrı sohbette de yürütebilirsin; farklı dosyalara dokundukları için birbirini bozmazlar.
-3. **Yayın onayla olur.** Claude işi bitirince ne değiştiğini özetleyip "yayınlayayım mı?" diye sorar. "Evet / yayınla" dersen site ~1–2 dakikada güncellenir. Her seferinde sorulmasın istersen, bunu bir kez açıkça söyle; Claude kuralı `CLAUDE.md`'ye yazar.
+3. **Yayın otomatik.** Testler geçince Claude sormadan yayınlar (senin iznin, 2026-12-04). Site ~1–2 dakikada güncellenir. Bir şeyin yayınlanmasını istemiyorsan baştan söyle.
 4. **Geri bildirimi somut ver.** En hızlı düzelten bilgiler şunlar:
    - **Hangi oyun, hangi an:** "golf, greende putter, 3 m"
    - **Ne yaptın:** "TUT'a bastım, 10 cm geri çektim, yavaşça vurdum"

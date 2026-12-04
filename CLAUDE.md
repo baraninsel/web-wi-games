@@ -56,7 +56,7 @@ Kurallar:
 - **Oturum akışı:**
   1. Claude Code oturumun dalında (`claude/...`) çalış ve sık commit at.
   2. İş bitip testler geçince oturum dalını push et. Güncel `main`'i de al (`git fetch origin main && git merge origin/main`) ve testleri tekrar çalıştır.
-  3. **Yayın = `main`'e birleştirmek.** Bunu yapmadan önce kullanıcıya ne yayınlanacağını özetle ve onayını al. Kullanıcı bu oturumda "yayınla" dediyse ya da önceden açık izin verdiyse sorma. Kullanıcı iPad'den PR birleştiremiyor; birleştirmeyi onay aldıktan sonra sen yaparsın. PR açma; kullanıcı isterse aç.
+  3. **Yayın = `main`'e birleştirmek.** Kullanıcının açık ve kalıcı izni var (2026-12-04, kendi sözleriyle: "Testleri geçince sormadan yayınlayabilirsin"). `npm test` tamamen geçtiyse sormadan `main`'e birleştir ve push et. Testler geçmiyorsa yayınlama. Kullanıcı iPad'den PR birleştiremiyor. PR açma; kullanıcı isterse aç.
   4. Yayın koşusunun bitmesini bekle: `gh api "repos/ituwii/ituwii.github.io/actions/runs?per_page=1"`.
   - Force-push yok, geçmiş yeniden yazılmaz.
 - **Commit:** Türkçe, ne değiştiğini anlatan kısa başlık. Commit, kod ve belgeye model adı ya da kimliği yazma. Oturumun verdiği attribution satırlarını ekle.

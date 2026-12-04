@@ -38,7 +38,7 @@ Bu oturumda sadece görünüm üzerinde çalışılır. Fizik, zamanlama, skor v
 - Konsol ve WebGL uyarılarını topla. NaN geometri uyarısı bir hatadır.
 - `npm test` geçmeli. Mantık değişmediği için hepsi aynen geçmeli.
 - `docs/GRAFIK.md`, `docs/oyunlar/<oyun>.md`, `docs/GECMIS.md` ve `docs/DURUM.md` dosyalarını güncelle.
-- `CLAUDE.md` §5'e göre commit et ve dalı push et. Kullanıcıya ne yayınlanacağını özetle, onay alınca `main`'e birleştir ve yayını doğrula.
+- `CLAUDE.md` §5'e göre commit et, dalı push et. Testler geçtiyse `main`'e birleştir (kullanıcının kalıcı izni var) ve yayını doğrula.
 
 ## 5. Kullanıcıya rapor (Türkçe)
 

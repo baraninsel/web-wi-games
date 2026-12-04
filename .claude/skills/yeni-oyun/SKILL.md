@@ -49,7 +49,7 @@ Yeni oyun büyük bir iş. Hedef, Wii Sports kalitesinde, telefona uygun, hassas
 
 ## Aşama 4: Yayın ve devir
 
-- `npm test`, commit, dalı push et. Kullanıcıya özetle, onay alınca `main`'e birleştir ve yayını doğrula.
+- `npm test`, commit, dalı push et. Testler geçtiyse `main`'e birleştir (kullanıcının kalıcı izni var) ve yayını doğrula.
 - `README.md`, `docs/MIMARI.md` mesaj tablosu, `docs/HAREKET.md`, `docs/GECMIS.md`, `docs/DURUM.md` ve `docs/YOL_HARITASI.md` (oyunu listeden düş) dosyalarını güncelle.
 - **Kullanıcıya rapor:** nasıl oynanır (tablo), neyi telefonla denemesi gerektiği, gerçek cihazda doğrulanmamış ayarlar.
 - Sonraki adımları öner: hassasiyet için `/algoritma <oyun> ...`, görünüm için `/grafik <oyun> ...` oturumları.

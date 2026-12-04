@@ -41,7 +41,7 @@ Bu oturumda sadece oyun mantığı, sensör algoritması ve fizik üzerinde çal
 
 - Kumanda arayüzü değiştiyse Playwright ile telefon ve host sayfasını aç, konsol hatası olmadığını gör (`docs/TEST.md`).
 - `docs/HAREKET.md`, `docs/oyunlar/<oyun>.md`, `docs/GECMIS.md` ve `docs/DURUM.md` dosyalarını güncelle.
-- `CLAUDE.md` §5'e göre commit et ve dalı push et. Kullanıcıya ne yayınlanacağını özetle, onay alınca `main`'e birleştir ve yayını doğrula.
+- `CLAUDE.md` §5'e göre commit et, dalı push et. Testler geçtiyse `main`'e birleştir (kullanıcının kalıcı izni var) ve yayını doğrula.
 
 ## 5. Kullanıcıya rapor (Türkçe)
 

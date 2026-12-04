@@ -63,7 +63,12 @@ Kronolojik. Kullanıcının sözleri tırnak içinde, özetle. Yeni oturumlar bu
 - **Yapılan:**
   - `CLAUDE.md` ve `docs/` hafıza sistemi
   - `.claude/skills/` komutları: `/algoritma`, `/grafik`, `/yeni-oyun`, `/oturum-sonu`
-  - ana depo `ituwii/ituwii.github.io`; yayından (`main`'e birleştirme) önce kullanıcı onayı
+  - ana depo `ituwii/ituwii.github.io`
+
+## 2026-12-04
+
+- **Kullanıcı kalıcı izin verdi:** "Testleri geçince sormadan yayınlayabilirsin."
+- **Sensör kaydı planı onaylandı** ("öyleyse ben okeyim"). Tasarım `docs/YOL_HARITASI.md` madde 1.
 
 ## Dersler (tekrar etme)
 

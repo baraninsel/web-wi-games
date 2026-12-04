@@ -1,6 +1,6 @@
 ---
 name: oturum-sonu
-description: Oturumu düzgün kapatır — testler, belgeler (DURUM, GECMIS, oyun belgeleri), commit ve dal push'u; kullanıcı onaylarsa main'e birleştirip yayını doğrular. Kullanıcı "/oturum-sonu" yazınca ya da bir iş tamamlandığında kullan.
+description: Oturumu düzgün kapatır — testler, belgeler (DURUM, GECMIS, oyun belgeleri), commit, dal push'u, testler geçtiyse main'e birleştirip yayını doğrular. Kullanıcı "/oturum-sonu" yazınca ya da bir iş tamamlandığında kullan.
 ---
 
 # 🧾 Oturum sonu
@@ -15,8 +15,8 @@ Sıradaki oturumun (ya da sıkıştırmadan sonra senin) hiçbir şey kaybetmede
    - Test sayısı değiştiyse `CLAUDE.md` ve `docs/TEST.md`'deki sayıyı güncelle.
 3. **Git:** Commit at (Türkçe başlık, attribution satırları, model adı yok) ve oturum dalını push et.
 4. **Yayın (`CLAUDE.md` §5):**
-   - Kullanıcı bu oturumda yayına onay vermediyse, ne yayınlanacağını kısaca özetle ve onay iste.
-   - Onaydan sonra: `git fetch origin main && git merge origin/main`, testleri tekrar çalıştır, `main`'e birleştir, push et.
+   - Kullanıcının kalıcı izni var: testler geçtiyse sormadan yayınla.
+   - `git fetch origin main && git merge origin/main`, testleri tekrar çalıştır, `main`'e birleştir, push et.
    - `gh api "repos/ituwii/ituwii.github.io/actions/runs?per_page=1"` ile koşunun `success` olmasını bekle (arka planda until döngüsü).
 5. **Rapor:** Kullanıcıya Türkçe, kısa:
    - ne yapıldı
